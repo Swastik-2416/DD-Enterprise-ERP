@@ -7,7 +7,7 @@ import {
   Package, FileText, ChevronRight, X, Building2
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatCurrency, formatDate, toInputDate } from '@/lib/formatters'
@@ -264,47 +264,46 @@ export function PurchaseOrdersPage() {
 
       {/* Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-            <ShoppingCart className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Total POs</p>
-            <p className="text-xl font-bold text-on-surface">{metrics.totalCount}</p>
-          </div>
-        </div>
+        <KpiCard
+          title="Total POs Issued"
+          category="Procurement Pipeline"
+          numericValue={metrics.totalCount}
+          value={String(metrics.totalCount)}
+          subtitle="All vendor purchase orders"
+          icon={ShoppingCart}
+          color="blue"
+        />
 
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-green-500/10 flex items-center justify-center text-green-600 shrink-0">
-            <CheckCircle2 className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Active / Approved Orders</p>
-            <p className="text-xl font-bold text-on-surface">{metrics.activeCount}</p>
-          </div>
-        </div>
+        <KpiCard
+          title="Active / Approved Orders"
+          category="Supplier Confirmed"
+          numericValue={metrics.activeCount}
+          value={String(metrics.activeCount)}
+          subtitle="Approved for plant delivery"
+          icon={CheckCircle2}
+          color="green"
+        />
 
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
-            <Clock className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Pending Approval</p>
-            <p className="text-xl font-bold text-on-surface">{metrics.pendingCount}</p>
-          </div>
-        </div>
+        <KpiCard
+          title="Pending Approval"
+          category="In Review"
+          numericValue={metrics.pendingCount}
+          value={String(metrics.pendingCount)}
+          subtitle="Draft & submitted orders"
+          icon={Clock}
+          color="amber"
+        />
 
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0">
-            <Building2 className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Total Committed Value</p>
-            <p className="text-lg font-bold text-on-surface font-mono">
-              ₹{metrics.totalVal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
+        <KpiCard
+          title="Total Committed Value"
+          category="Procurement Outlay"
+          numericValue={metrics.totalVal}
+          prefix="₹"
+          value={`₹${metrics.totalVal.toLocaleString('en-IN')}`}
+          subtitle="Aggregate purchase commitments"
+          icon={Building2}
+          color="purple"
+        />
       </div>
 
       {/* Filter and Search Bar */}

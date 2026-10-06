@@ -2,13 +2,15 @@ import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   FileText, Download, Calendar, Search, Filter,
-  Building2, CheckCircle2, Clock, ArrowDownLeft
+  Building2, CheckCircle2, Clock, ArrowDownLeft,
+  IndianRupee, ShoppingCart, Calculator
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatCurrency, formatDate } from '@/lib/formatters'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { KpiCard } from '@/components/shared/PageHeader'
 import type { PurchaseInvoice, Supplier } from '@/types/database.types'
 
 interface PurchaseWithSupplier extends PurchaseInvoice {
@@ -164,37 +166,46 @@ export function PurchaseRegisterPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-outline">Taxable Purchases</span>
-          <p className="text-xl font-bold text-on-surface mt-1">
-            {formatCurrency(totals.taxable)}
-          </p>
-          <span className="text-xs text-outline">{totals.count} Inward Bills</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-emerald-700">Input Tax Credit (ITC)</span>
-          <p className="text-xl font-bold text-emerald-700 mt-1">
-            {formatCurrency(totals.cgst + totals.sgst)}
-          </p>
-          <span className="text-xs text-outline">CGST: {formatCurrency(totals.cgst)} · SGST: {formatCurrency(totals.sgst)}</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-outline">Total Bill Amount</span>
-          <p className="text-xl font-bold text-blue-700 mt-1">
-            {formatCurrency(totals.total)}
-          </p>
-          <span className="text-xs text-outline">Gross Vendor Invoices</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-outline">Average Bill Size</span>
-          <p className="text-xl font-bold text-on-surface mt-1">
-            {totals.count > 0 ? formatCurrency(totals.total / totals.count) : '₹0.00'}
-          </p>
-          <span className="text-xs text-outline">Per Vendor Consignment</span>
-        </div>
+        <KpiCard
+          title="Taxable Purchases"
+          value={totals.taxable}
+          category="Inward Taxable"
+          subtitle={`${totals.count} Inward Bills`}
+          prefix="₹"
+          icon={FileText}
+          accentColor="primary"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Input Tax Credit (ITC)"
+          value={totals.cgst + totals.sgst}
+          category="Eligible ITC"
+          subtitle={`CGST: ${formatCurrency(totals.cgst)} · SGST: ${formatCurrency(totals.sgst)}`}
+          prefix="₹"
+          icon={IndianRupee}
+          accentColor="emerald"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Total Bill Amount"
+          value={totals.total}
+          category="Gross Purchases"
+          subtitle="Gross Vendor Invoices"
+          prefix="₹"
+          icon={ShoppingCart}
+          accentColor="blue"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Average Bill Size"
+          value={totals.count > 0 ? totals.total / totals.count : 0}
+          category="Consignment Avg"
+          subtitle="Per Vendor Consignment"
+          prefix="₹"
+          icon={Calculator}
+          accentColor="purple"
+          formatValue={true}
+        />
       </div>
 
       {/* Filter Bar */}

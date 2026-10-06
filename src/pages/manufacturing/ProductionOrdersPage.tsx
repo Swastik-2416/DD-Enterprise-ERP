@@ -6,7 +6,7 @@ import {
   TrendingUp, Sparkles, AlertTriangle
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatNumber, formatDate } from '@/lib/formatters'
@@ -254,37 +254,35 @@ export function ProductionOrdersPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="text-xs font-semibold text-outline uppercase tracking-wider">
-            Planned Production
-          </div>
-          <div className="text-2xl font-bold text-on-surface mt-1">
-            {formatNumber(totalPlanned)}{' '}
-            <span className="text-xs font-normal text-outline">pcs</span>
-          </div>
-          <div className="text-xs text-outline mt-1">Across {orders.length} scheduled orders</div>
-        </div>
+        <KpiCard
+          title="Planned Production"
+          category="Batch Schedule"
+          numericValue={totalPlanned}
+          suffix=" pcs"
+          subtitle={`Across ${orders.length} scheduled batches`}
+          icon={Calendar}
+          color="blue"
+        />
 
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="text-xs font-semibold text-outline uppercase tracking-wider">
-            Completed Output
-          </div>
-          <div className="text-2xl font-bold text-emerald-600 mt-1">
-            {formatNumber(totalActual)}{' '}
-            <span className="text-xs font-normal text-outline">pcs</span>
-          </div>
-          <div className="text-xs text-emerald-600 font-medium mt-1">
-            {completionRate}% batch completion rate ({completedOrders.length} batches posted)
-          </div>
-        </div>
+        <KpiCard
+          title="Completed Output"
+          category="Finished Units"
+          numericValue={totalActual}
+          suffix=" pcs"
+          subtitle={`${completionRate}% yield (${completedOrders.length} batches posted)`}
+          icon={CheckCircle2}
+          color="green"
+        />
 
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="text-xs font-semibold text-outline uppercase tracking-wider">
-            Active Recipes (BOMs)
-          </div>
-          <div className="text-2xl font-bold text-primary mt-1">{boms.length} Formulas</div>
-          <div className="text-xs text-blue-500 mt-1">Ready for automated factory batching</div>
-        </div>
+        <KpiCard
+          title="Active Recipes (BOMs)"
+          category="Mix Formulations"
+          numericValue={boms.length}
+          suffix=" Formulas"
+          subtitle="Mix designs ready for batching"
+          icon={Layers}
+          color="cyan"
+        />
       </div>
 
       {/* Filters */}

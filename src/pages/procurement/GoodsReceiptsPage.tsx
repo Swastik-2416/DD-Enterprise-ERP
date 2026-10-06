@@ -7,7 +7,7 @@ import {
   Building2, ClipboardList, ZoomIn, Package
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatDate, formatNumber, toInputDate } from '@/lib/formatters'
@@ -559,21 +559,32 @@ export function GoodsReceiptsPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {[
-          { label: 'Total GRNs', value: grns.length, icon: ClipboardList, color: 'bg-primary/10 text-primary' },
-          { label: 'Pending Approval', value: grns.filter(g => g.status === 'draft').length, icon: FileText, color: 'bg-amber-100 text-amber-600' },
-          { label: 'Approved', value: grns.filter(g => g.status === 'approved').length, icon: CheckCircle2, color: 'bg-green-100 text-green-600' },
-        ].map(({ label, value, icon: Icon, color }) => (
-          <div key={label} className="bg-surface rounded-xl border border-outline-variant p-4 flex items-center gap-4">
-            <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${color}`}>
-              <Icon className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs text-outline font-medium">{label}</p>
-              <p className="text-2xl font-bold text-on-surface">{value}</p>
-            </div>
-          </div>
-        ))}
+        <KpiCard
+          title="Total Goods Receipts"
+          category="Gate Inward"
+          numericValue={grns.length}
+          subtitle="Material receipt entries recorded"
+          icon={ClipboardList}
+          color="blue"
+        />
+
+        <KpiCard
+          title="Pending Quality Approval"
+          category="Inspection Stage"
+          numericValue={grns.filter(g => g.status === 'draft').length}
+          subtitle="Awaiting physical check & signoff"
+          icon={FileText}
+          color="amber"
+        />
+
+        <KpiCard
+          title="Approved & In Stock"
+          category="Stock Updated"
+          numericValue={grns.filter(g => g.status === 'approved').length}
+          subtitle="Inventory balances credited"
+          icon={CheckCircle2}
+          color="green"
+        />
       </div>
 
       {/* Filters */}

@@ -3,10 +3,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Package, Search, Filter, AlertTriangle, CheckCircle,
   Printer, ArrowDownLeft, ArrowUpRight, History, Edit3,
-  Loader2, X, Sparkles
+  Loader2, X, Sparkles, IndianRupee
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { StockBadge } from '@/components/shared/StatusBadge'
 import { formatCurrency, formatNumber, formatDate } from '@/lib/formatters'
@@ -221,41 +221,36 @@ export function StockReportPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="text-xs font-semibold text-outline uppercase tracking-wider">
-            Total Inventory Valuation
-          </div>
-          <div className="text-2xl font-bold text-on-surface mt-1">
-            {formatCurrency(totalValuation)}
-          </div>
-          <div className="text-xs text-outline mt-1">Valued at standard purchase / selling rates</div>
-        </div>
-
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-outline uppercase tracking-wider">
-              Low Stock Warnings
-            </span>
-            <div className="h-7 w-7 rounded-lg bg-amber-100 flex items-center justify-center text-amber-600">
-              <AlertTriangle className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-bold text-amber-600 mt-2">{lowStockCount} Items</div>
-          <div className="text-xs text-amber-600 font-medium mt-1">Below minimum threshold limit</div>
-        </div>
-
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-outline uppercase tracking-wider">
-              Total Tracked SKUs
-            </span>
-            <div className="h-7 w-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
-              <Package className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-bold text-primary mt-2">{items.length} SKUs</div>
-          <div className="text-xs text-outline mt-1">Single centralized factory warehouse</div>
-        </div>
+        <KpiCard
+          title="Total Inventory Valuation"
+          value={totalValuation}
+          category="Warehouse Asset"
+          subtitle="Purchase / Standard Selling Rates"
+          prefix="₹"
+          icon={IndianRupee}
+          accentColor="emerald"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Low Stock Warnings"
+          value={lowStockCount}
+          category="Reorder Alerts"
+          subtitle="Below Minimum Buffer Threshold"
+          icon={AlertTriangle}
+          accentColor={lowStockCount > 0 ? 'amber' : 'slate'}
+          suffix=" Items"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Total Tracked SKUs"
+          value={items.length}
+          category="Product Catalog"
+          subtitle="Centralized Factory Warehouse"
+          icon={Package}
+          accentColor="primary"
+          suffix=" SKUs"
+          formatValue={true}
+        />
       </div>
 
       {/* Filters bar */}

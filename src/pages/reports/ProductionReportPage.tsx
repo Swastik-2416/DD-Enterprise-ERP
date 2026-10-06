@@ -6,7 +6,7 @@ import {
   Clock, ArrowUpRight, BarChart3, Wrench, ShieldCheck, FileSpreadsheet
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { formatDate, toInputDate, formatNumber, formatCurrency } from '@/lib/formatters'
 import { supabase } from '@/lib/supabase'
@@ -624,61 +624,46 @@ export function ProductionReportPage() {
 
       {/* Executive KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 print-block">
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-              <Package className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-semibold uppercase text-outline">Total Output Produced</span>
-          </div>
-          <p className="text-2xl font-bold text-on-surface font-mono mt-2">
-            {metrics.totalActualQty.toLocaleString('en-IN')} <span className="text-sm font-normal text-outline">Pcs / Sq.Ft</span>
-          </p>
-          <span className="text-xs text-outline">
-            Planned: {metrics.totalPlannedQty.toLocaleString('en-IN')} Units
-          </span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-600 shrink-0">
-              <TrendingUp className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-semibold uppercase text-outline">Production Yield Rate</span>
-          </div>
-          <p className="text-2xl font-bold text-emerald-600 font-mono mt-2">
-            {metrics.yieldEfficiency}%
-          </p>
-          <span className="text-xs text-outline">
-            Variance: {metrics.varianceQty >= 0 ? `+${metrics.varianceQty}` : metrics.varianceQty} Units
-          </span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0">
-              <Factory className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-semibold uppercase text-outline">Completed Batches</span>
-          </div>
-          <p className="text-2xl font-bold text-blue-600 font-mono mt-2">
-            {metrics.totalBatches} <span className="text-sm font-normal text-outline">Runs</span>
-          </p>
-          <span className="text-xs text-outline">Full Hydraulic Casting Cycles</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
-              <Layers className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-semibold uppercase text-outline">Estimated Material Cost</span>
-          </div>
-          <p className="text-2xl font-bold text-amber-700 font-mono mt-2">
-            ₹{metrics.estimatedRawMaterialCost.toLocaleString('en-IN')}
-          </p>
-          <span className="text-xs text-outline">Avg: ~₹23.50 / Sq.Ft Raw Cost</span>
-        </div>
+        <KpiCard
+          title="Total Output Produced"
+          value={metrics.totalActualQty}
+          category="Plant Output"
+          subtitle={`Planned: ${metrics.totalPlannedQty.toLocaleString('en-IN')} Units`}
+          suffix=" Pcs"
+          icon={Package}
+          accentColor="primary"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Production Yield Rate"
+          value={metrics.yieldEfficiency}
+          category="Yield Rate"
+          subtitle={`Variance: ${metrics.varianceQty >= 0 ? `+${metrics.varianceQty}` : metrics.varianceQty} Units`}
+          suffix="%"
+          icon={TrendingUp}
+          accentColor="emerald"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Completed Batches"
+          value={metrics.totalBatches}
+          category="Casting Runs"
+          subtitle="Hydraulic Pressing Cycles"
+          suffix=" Runs"
+          icon={Factory}
+          accentColor="blue"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Estimated Material Cost"
+          value={metrics.estimatedRawMaterialCost}
+          category="Raw Material COGS"
+          subtitle="Avg: ~₹23.50 / Sq.Ft Raw Cost"
+          prefix="₹"
+          icon={Layers}
+          accentColor="amber"
+          formatValue={true}
+        />
       </div>
 
       {/* Tabs Navigation (No Print) */}

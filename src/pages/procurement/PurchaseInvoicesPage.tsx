@@ -3,10 +3,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ShoppingCart, Plus, Search, Eye, Filter,
   Loader2, ArrowRight, CheckCircle2,
-  XCircle, Package, Printer, Edit2
+  XCircle, Package, Printer, Edit2, IndianRupee
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatCurrency, formatDate } from '@/lib/formatters'
@@ -405,33 +405,36 @@ export function PurchaseInvoicesPage() {
 
       {/* Summary KPI row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="text-xs font-semibold text-outline uppercase tracking-wider">
-            Total Taxable Value
-          </div>
-          <div className="text-2xl font-bold text-on-surface mt-1">
-            {formatCurrency(totalTaxable)}
-          </div>
-          <div className="text-xs text-outline mt-1">{invoices.length} total bills</div>
-        </div>
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="text-xs font-semibold text-outline uppercase tracking-wider">
-            Total GST (CGST + SGST)
-          </div>
-          <div className="text-2xl font-bold text-primary mt-1">
-            {formatCurrency(totalTax)}
-          </div>
-          <div className="text-xs text-blue-500 mt-1">Eligible Input Tax Credit (ITC)</div>
-        </div>
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="text-xs font-semibold text-outline uppercase tracking-wider">
-            Total Inward Purchase Value
-          </div>
-          <div className="text-2xl font-bold text-on-surface mt-1">
-            {formatCurrency(totalAmount)}
-          </div>
-          <div className="text-xs text-emerald-600 font-medium mt-1">All Recorded Purchases</div>
-        </div>
+        <KpiCard
+          title="Total Taxable Value"
+          value={totalTaxable}
+          category="Procurement"
+          subtitle={`${invoices.length} Total Bills Inward`}
+          prefix="₹"
+          icon={ShoppingCart}
+          accentColor="primary"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Total GST (CGST + SGST)"
+          value={totalTax}
+          category="Input Tax Credit"
+          subtitle="Eligible ITC for Tax Offset"
+          prefix="₹"
+          icon={Package}
+          accentColor="blue"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Total Inward Purchase Value"
+          value={totalAmount}
+          category="Gross Purchases"
+          subtitle="All Recorded Material Purchases"
+          prefix="₹"
+          icon={IndianRupee}
+          accentColor="emerald"
+          formatValue={true}
+        />
       </div>
 
       {/* Filters bar */}

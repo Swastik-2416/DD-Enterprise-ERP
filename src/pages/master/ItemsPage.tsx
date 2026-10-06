@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Package, Plus, Search, Edit2, Loader2, X, Sparkles } from 'lucide-react'
+import { Package, Plus, Search, Edit2, Loader2, X, Sparkles, Layers, Boxes, Wrench } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { StockBadge } from '@/components/shared/StatusBadge'
 import { formatCurrency, formatNumber } from '@/lib/formatters'
@@ -145,6 +145,42 @@ export function ItemsPage() {
           </button>
         ) : undefined}
       />
+
+      {/* KPI Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <KpiCard
+          title="Total Catalog SKUs"
+          category="Master Items"
+          numericValue={items.length}
+          subtitle="All registered item codes"
+          icon={Package}
+          color="blue"
+        />
+        <KpiCard
+          title="Finished Pavers & Blocks"
+          category="Manufactured FG"
+          numericValue={items.filter(i => i.type === 'finished_good').length}
+          subtitle="Commercial concrete products"
+          icon={Layers}
+          color="green"
+        />
+        <KpiCard
+          title="Raw Materials"
+          category="Inward Ingredients"
+          numericValue={items.filter(i => i.type === 'raw_material').length}
+          subtitle="Cement, dust, stone chips & pigments"
+          icon={Boxes}
+          color="amber"
+        />
+        <KpiCard
+          title="Moulds & Spares"
+          category="Tooling & Plant"
+          numericValue={items.filter(i => i.type !== 'finished_good' && i.type !== 'raw_material').length}
+          subtitle="Production moulds & consumables"
+          icon={Wrench}
+          color="purple"
+        />
+      </div>
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3 mb-4">

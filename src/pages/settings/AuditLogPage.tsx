@@ -6,6 +6,7 @@ import {
   ArrowRight, Sparkles, CheckCircle2, AlertTriangle, Layers
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { KpiCard } from '@/components/shared/PageHeader'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatDate, formatDateTime } from '@/lib/formatters'
@@ -234,35 +235,39 @@ export function AuditLogPage() {
       </div>
 
       {/* KPI Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-surface rounded-xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-medium text-on-surface-variant block">Total Logged Events</span>
-          <span className="text-2xl font-bold font-mono text-on-surface mt-1 block">
-            {metrics.total}
-          </span>
-          <span className="text-[11px] text-on-surface-variant">Permanent activity trail</span>
-        </div>
-        <div className="bg-surface rounded-xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-medium text-on-surface-variant block">Updates & State Changes</span>
-          <span className="text-2xl font-bold font-mono text-blue-600 mt-1 block">
-            {metrics.updates}
-          </span>
-          <span className="text-[11px] text-blue-600/80 font-medium">Record modifications</span>
-        </div>
-        <div className="bg-surface rounded-xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-medium text-on-surface-variant block">New Records Created</span>
-          <span className="text-2xl font-bold font-mono text-emerald-600 mt-1 block">
-            {metrics.inserts}
-          </span>
-          <span className="text-[11px] text-emerald-600/80 font-medium">Invoices, bills & batches</span>
-        </div>
-        <div className="bg-surface rounded-xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-medium text-on-surface-variant block">Deletions / Voided</span>
-          <span className="text-2xl font-bold font-mono text-rose-600 mt-1 block">
-            {metrics.deletes}
-          </span>
-          <span className="text-[11px] text-rose-600/80 font-medium">Security deletions</span>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Total Logged Events"
+          value={metrics.total}
+          category="Audit Trail"
+          subtitle="Permanent activity log"
+          icon={Database}
+          color="blue"
+        />
+        <KpiCard
+          title="Updates & Changes"
+          value={metrics.updates}
+          category="Modifications"
+          subtitle="Record state changes"
+          icon={RefreshCw}
+          color="cyan"
+        />
+        <KpiCard
+          title="New Records Created"
+          value={metrics.inserts}
+          category="Insertions"
+          subtitle="Invoices, bills & batches"
+          icon={PlusCircle}
+          color="green"
+        />
+        <KpiCard
+          title="Deletions / Voided"
+          value={metrics.deletes}
+          category="Security"
+          subtitle="Permanent record removals"
+          icon={Trash2}
+          color="red"
+        />
       </div>
 
       {/* Filter Toolbar */}

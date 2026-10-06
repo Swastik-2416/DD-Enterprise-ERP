@@ -6,7 +6,7 @@ import {
   Calendar, Printer, AlertTriangle, CheckCircle2, XCircle
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatCurrency, formatDate } from '@/lib/formatters'
@@ -187,55 +187,35 @@ export function PaymentsPage({ defaultType }: PaymentsPageProps) {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-outline uppercase tracking-wider">
-              Customer Receipts
-            </span>
-            <div className="h-7 w-7 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-600">
-              <ArrowDownLeft className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-bold text-on-surface mt-2">
-            {formatCurrency(totalInward)}
-          </div>
-          <div className="text-xs text-emerald-600 font-medium mt-1">Inflow from clients</div>
-        </div>
+        <KpiCard
+          title="Customer Receipts"
+          category="Cash Inflow"
+          numericValue={totalInward}
+          prefix="₹"
+          subtitle="Inflow collected from clients"
+          icon={ArrowDownLeft}
+          color="green"
+        />
 
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-outline uppercase tracking-wider">
-              Vendor Payments
-            </span>
-            <div className="h-7 w-7 rounded-lg bg-rose-100 flex items-center justify-center text-rose-600">
-              <ArrowUpRight className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-bold text-on-surface mt-2">
-            {formatCurrency(totalOutward)}
-          </div>
-          <div className="text-xs text-rose-600 font-medium mt-1">Outflow for raw materials</div>
-        </div>
+        <KpiCard
+          title="Vendor Payments"
+          category="Cash Outflow"
+          numericValue={totalOutward}
+          prefix="₹"
+          subtitle="Outflow for raw materials & supplies"
+          icon={ArrowUpRight}
+          color="red"
+        />
 
-        <div className="bg-surface border border-outline-variant rounded-xl p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-outline uppercase tracking-wider">
-              Net Cash Position
-            </span>
-            <div className="h-7 w-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
-              <CreditCard className="h-4 w-4" />
-            </div>
-          </div>
-          <div
-            className={cn(
-              'text-2xl font-bold mt-2',
-              netCashflow >= 0 ? 'text-primary' : 'text-rose-600'
-            )}
-          >
-            {formatCurrency(netCashflow)}
-          </div>
-          <div className="text-xs text-outline mt-1">Net Operating Balance</div>
-        </div>
+        <KpiCard
+          title="Net Cash Position"
+          category="Operating Balance"
+          numericValue={Math.abs(netCashflow)}
+          prefix={netCashflow < 0 ? '-₹' : '₹'}
+          subtitle={netCashflow >= 0 ? 'Positive Operating Liquidity' : 'Deficit Cash Flow'}
+          icon={Landmark}
+          color={netCashflow >= 0 ? 'blue' : 'amber'}
+        />
       </div>
 
       {/* Tabs and Filters */}

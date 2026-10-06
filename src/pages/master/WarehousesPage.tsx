@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import {
   Building2, Plus, Search, MapPin, Phone, User,
-  CheckCircle2, Layers, AlertCircle, X, Save, Edit3
+  CheckCircle2, Layers, AlertCircle, X, Save, Edit3, Truck, Warehouse as WarehouseIcon
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { KpiCard } from '@/components/shared/PageHeader'
 import { formatNumber } from '@/lib/formatters'
 import {
   type Warehouse,
@@ -156,6 +157,42 @@ export function WarehousesPage() {
           <Plus className="h-4 w-4" />
           <span>Add Storage Yard</span>
         </button>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Total Storage Yards"
+          category="Plant Infrastructure"
+          numericValue={warehouses.length}
+          subtitle="All physical stock locations"
+          icon={Building2}
+          color="blue"
+        />
+        <KpiCard
+          title="Factory Plant Yards"
+          category="Manufacturing Site"
+          numericValue={warehouses.filter(w => w.type === 'factory_yard').length}
+          subtitle="Direct production holding grounds"
+          icon={WarehouseIcon}
+          color="green"
+        />
+        <KpiCard
+          title="Curing & Steam Sheds"
+          category="Hardening Stage"
+          numericValue={warehouses.filter(w => w.type === 'curing_shed').length}
+          subtitle="Paver hydration & strength tanks"
+          icon={Layers}
+          color="cyan"
+        />
+        <KpiCard
+          title="Transit & Stores"
+          category="Logistics Nodes"
+          numericValue={warehouses.filter(w => w.type !== 'factory_yard' && w.type !== 'curing_shed').length}
+          subtitle="Highway depots & raw material stores"
+          icon={Truck}
+          color="amber"
+        />
       </div>
 
       {/* Search Toolbar */}

@@ -5,7 +5,7 @@ import {
   Download, Loader2, Calendar, FileSpreadsheet
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { formatCurrency, formatDate } from '@/lib/formatters'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
@@ -170,95 +170,73 @@ export function GstReportPage() {
       {/* 3 Step Reconciliation Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Output Tax */}
-        <div className="bg-surface border border-outline-variant rounded-xl p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-outline uppercase tracking-wider">
-              1. Output Tax Liability
-            </span>
-            <span className="text-xs bg-indigo-50 text-indigo-700 font-semibold px-2 py-0.5 rounded">
-              GSTR-1
-            </span>
-          </div>
-          <div className="text-2xl font-bold text-on-surface mt-2">
-            {formatCurrency(totalOutputGst)}
-          </div>
-          <div className="text-xs text-outline mt-1">
-            On taxable sales of {formatCurrency(totalSalesTaxable)} ({postedSales.length} bills)
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-outline-variant/60 space-y-1.5 text-xs text-on-surface-variant">
+        <KpiCard
+          title="Output Tax Liability"
+          category="1. Tax Collected"
+          badge="GSTR-1"
+          numericValue={totalOutputGst}
+          prefix="₹"
+          subtitle={`On taxable sales of ${formatCurrency(totalSalesTaxable)} (${postedSales.length} bills)`}
+          icon={FileText}
+          color="indigo"
+        >
+          <div className="mt-2 pt-2 border-t border-slate-100 space-y-1 text-xs text-slate-600">
             <div className="flex justify-between">
               <span>CGST (9%):</span>
-              <span className="font-semibold text-on-surface">{formatCurrency(outputCgst)}</span>
+              <span className="font-semibold text-slate-900">{formatCurrency(outputCgst)}</span>
             </div>
             <div className="flex justify-between">
               <span>SGST (9%):</span>
-              <span className="font-semibold text-on-surface">{formatCurrency(outputSgst)}</span>
+              <span className="font-semibold text-slate-900">{formatCurrency(outputSgst)}</span>
             </div>
           </div>
-        </div>
+        </KpiCard>
 
         {/* Input Tax Credit */}
-        <div className="bg-surface border border-outline-variant rounded-xl p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-outline uppercase tracking-wider">
-              2. Input Tax Credit (ITC)
-            </span>
-            <span className="text-xs bg-emerald-50 text-emerald-700 font-semibold px-2 py-0.5 rounded">
-              GSTR-2B / 3B
-            </span>
-          </div>
-          <div className="text-2xl font-bold text-emerald-600 mt-2">
-            {formatCurrency(totalInputItc)}
-          </div>
-          <div className="text-xs text-outline mt-1">
-            On taxable inward of {formatCurrency(totalPurchaseTaxable)} ({postedPurchases.length} bills)
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-outline-variant/60 space-y-1.5 text-xs text-on-surface-variant">
+        <KpiCard
+          title="Input Tax Credit (ITC)"
+          category="2. Tax Credit"
+          badge="GSTR-2B / 3B"
+          numericValue={totalInputItc}
+          prefix="₹"
+          subtitle={`On taxable inward of ${formatCurrency(totalPurchaseTaxable)} (${postedPurchases.length} bills)`}
+          icon={ShieldCheck}
+          color="green"
+        >
+          <div className="mt-2 pt-2 border-t border-slate-100 space-y-1 text-xs text-slate-600">
             <div className="flex justify-between">
               <span>Input CGST:</span>
-              <span className="font-semibold text-on-surface">{formatCurrency(inputCgst)}</span>
+              <span className="font-semibold text-slate-900">{formatCurrency(inputCgst)}</span>
             </div>
             <div className="flex justify-between">
               <span>Input SGST:</span>
-              <span className="font-semibold text-on-surface">{formatCurrency(inputSgst)}</span>
+              <span className="font-semibold text-slate-900">{formatCurrency(inputSgst)}</span>
             </div>
           </div>
-        </div>
+        </KpiCard>
 
         {/* Net Tax to Pay */}
-        <div className="bg-surface border border-outline-variant rounded-xl p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-outline uppercase tracking-wider">
-              3. Net Cash Ledger Balance
-            </span>
-            <span className="text-xs bg-amber-50 text-amber-700 font-semibold px-2 py-0.5 rounded">
-              Form PMT-06
-            </span>
-          </div>
-          <div className="text-2xl font-bold text-on-surface mt-2">
-            {formatCurrency(netTotalPayable)}
-          </div>
-          <div className="text-xs text-amber-600 font-medium mt-1">
-            Due by 20th of subsequent month
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-outline-variant/60 space-y-1.5 text-xs text-on-surface-variant">
+        <KpiCard
+          title="Net Cash Ledger Balance"
+          category="3. Payable Due"
+          badge="Form PMT-06"
+          numericValue={netTotalPayable}
+          prefix="₹"
+          subtitle="Due by 20th of subsequent month"
+          icon={BarChart3}
+          color="amber"
+        >
+          <div className="mt-2 pt-2 border-t border-slate-100 space-y-1 text-xs text-slate-600">
             <div className="flex justify-between">
               <span>Tax saved via ITC:</span>
-              <span className="font-semibold text-emerald-600">
-                {formatCurrency(totalInputItc)}
-              </span>
+              <span className="font-semibold text-emerald-600">{formatCurrency(totalInputItc)}</span>
             </div>
             <div className="flex justify-between">
               <span>Actual cash outflow:</span>
-              <span className="font-semibold text-on-surface">
-                {formatCurrency(netTotalPayable)}
-              </span>
+              <span className="font-semibold text-slate-900">{formatCurrency(netTotalPayable)}</span>
             </div>
           </div>
-        </div>
+        </KpiCard>
       </div>
 
       {/* GSTR-1 Outward Supplies Table */}

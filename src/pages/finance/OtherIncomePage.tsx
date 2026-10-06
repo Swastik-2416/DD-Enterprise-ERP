@@ -6,7 +6,7 @@ import {
   X, Recycle, Layers, IndianRupee, Landmark
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { formatDate, toInputDate, formatCurrency } from '@/lib/formatters'
 import { useAuth } from '@/contexts/AuthContext'
@@ -260,53 +260,46 @@ export function OtherIncomePage() {
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-600 shrink-0">
-            <IndianRupee className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Total Other Revenue</p>
-            <p className="text-xl font-bold text-on-surface font-mono">
-              ₹{metrics.totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
-            <Recycle className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Empty Cement Bag Re-sales</p>
-            <p className="text-xl font-bold text-amber-600 font-mono">
-              ₹{metrics.cementBags.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0">
-            <Layers className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Broken Paver Rubble / Filling</p>
-            <p className="text-xl font-bold text-blue-600 font-mono">
-              ₹{metrics.rubbleBroken.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-purple-500/10 flex items-center justify-center text-purple-600 shrink-0">
-            <Landmark className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Scrap Metal &amp; Pallet Deposits</p>
-            <p className="text-xl font-bold text-purple-600 font-mono">
-              ₹{metrics.scrapMetalPallet.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
+        <KpiCard
+          title="Total Other Revenue"
+          value={metrics.totalAmount}
+          category="Sundry Income"
+          subtitle="All Miscellaneous Receipts"
+          prefix="₹"
+          icon={IndianRupee}
+          accentColor="emerald"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Empty Cement Bag Re-sales"
+          value={metrics.cementBags}
+          category="Recycling"
+          subtitle="HDPE / Paper Bags Sold"
+          prefix="₹"
+          icon={Recycle}
+          accentColor="amber"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Broken Paver Rubble"
+          value={metrics.rubbleBroken}
+          category="By-Products"
+          subtitle="Crushed Base & Landfill Fill"
+          prefix="₹"
+          icon={Layers}
+          accentColor="blue"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Scrap & Pallet Deposits"
+          value={metrics.scrapMetalPallet}
+          category="Salvage"
+          subtitle="Metal Waste & Pallet Retentions"
+          prefix="₹"
+          icon={Landmark}
+          accentColor="purple"
+          formatValue={true}
+        />
       </div>
 
       {/* Filter and Search Bar */}

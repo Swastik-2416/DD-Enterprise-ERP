@@ -150,26 +150,36 @@ export function CategoriesPage() {
       {!isLoading && categories.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {categories.map(cat => (
-            <div key={cat.id} className="bg-surface border border-outline-variant rounded-xl p-5 shadow-ambient group">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-on-surface">{cat.name}</span>
-                <span className={cn(
-                  'text-xs font-semibold px-2 py-0.5 rounded-full capitalize',
-                  TYPE_COLORS[cat.type]
-                )}>
-                  {TYPE_LABELS[cat.type]}
-                </span>
+            <div
+              key={cat.id}
+              className="group relative overflow-hidden bg-white/95 rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(0,53,106,0.04)] hover:shadow-[0_14px_28px_-6px_rgba(0,53,106,0.12)] hover:-translate-y-1 transition-all duration-300 p-5 flex flex-col justify-between"
+            >
+              <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-sky-400 absolute top-0 left-0" />
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <h3 className="font-bold text-slate-900 text-base">{cat.name}</h3>
+                  <span className={cn(
+                    'text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider border',
+                    cat.type === 'finished_good'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
+                      : cat.type === 'raw_material'
+                      ? 'bg-blue-50 text-blue-700 border-blue-200/60'
+                      : 'bg-purple-50 text-purple-700 border-purple-200/60'
+                  )}>
+                    {TYPE_LABELS[cat.type]}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-2">
+                  System classification type for ledger posting and GST HSN mapping.
+                </p>
               </div>
-              <p className="text-xs text-outline mt-2">
-                System classification type for ledger posting and GST HSN mapping.
-              </p>
               {isManager && (
-                <div className="flex items-center gap-2 mt-4 pt-3 border-t border-outline-variant opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-2 mt-4 pt-3 border-t border-slate-100 opacity-80 group-hover:opacity-100 transition-opacity">
                   <button
                     onClick={() => openEdit(cat)}
-                    className="flex items-center gap-1 text-xs text-primary hover:bg-primary/10 px-2 py-1 rounded-lg transition-colors"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50 px-2.5 py-1.5 rounded-lg transition-colors"
                   >
-                    <Edit2 className="h-3 w-3" /> Edit
+                    <Edit2 className="h-3.5 w-3.5" /> Edit
                   </button>
                   <button
                     onClick={() => {
@@ -177,9 +187,9 @@ export function CategoriesPage() {
                         deleteMutation.mutate(cat.id)
                       }
                     }}
-                    className="flex items-center gap-1 text-xs text-error hover:bg-error/10 px-2 py-1 rounded-lg transition-colors"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg transition-colors"
                   >
-                    <Trash2 className="h-3 w-3" /> Delete
+                    <Trash2 className="h-3.5 w-3.5" /> Delete
                   </button>
                 </div>
               )}

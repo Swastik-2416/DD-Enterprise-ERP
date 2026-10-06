@@ -7,7 +7,7 @@ import {
   FileCheck2, ChevronRight, X, UserCheck
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatDate, toInputDate } from '@/lib/formatters'
@@ -263,45 +263,45 @@ export function DeliveryChallansPage() {
 
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-            <Truck className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Total Challans Issued</p>
-            <p className="text-xl font-bold text-on-surface">{metrics.total}</p>
-          </div>
-        </div>
+        <KpiCard
+          title="Total Challans Issued"
+          category="Gate Dispatch"
+          numericValue={metrics.total}
+          value={String(metrics.total)}
+          subtitle="All factory gate passes issued"
+          icon={Truck}
+          color="blue"
+        />
 
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
-            <Clock className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">In Transit (Dispatched)</p>
-            <p className="text-xl font-bold text-on-surface">{metrics.dispatched}</p>
-          </div>
-        </div>
+        <KpiCard
+          title="In Transit (Dispatched)"
+          category="En Route"
+          numericValue={metrics.dispatched}
+          value={String(metrics.dispatched)}
+          subtitle="Vehicles moving to site"
+          icon={Clock}
+          color="amber"
+        />
 
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0">
-            <CheckCircle2 className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Delivered at Site</p>
-            <p className="text-xl font-bold text-on-surface">{metrics.delivered}</p>
-          </div>
-        </div>
+        <KpiCard
+          title="Delivered at Site"
+          category="Site Unloaded"
+          numericValue={metrics.delivered}
+          value={String(metrics.delivered)}
+          subtitle="Material offloaded at destination"
+          icon={CheckCircle2}
+          color="cyan"
+        />
 
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-green-500/10 flex items-center justify-center text-green-600 shrink-0">
-            <FileCheck2 className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Signed POD Received</p>
-            <p className="text-xl font-bold text-on-surface">{metrics.signedPod}</p>
-          </div>
-        </div>
+        <KpiCard
+          title="Signed POD Received"
+          category="Proof of Delivery"
+          numericValue={metrics.signedPod}
+          value={String(metrics.signedPod)}
+          subtitle="Stamped receiver acknowledgement"
+          icon={FileCheck2}
+          color="green"
+        />
       </div>
 
       {/* Filter and Search Bar */}

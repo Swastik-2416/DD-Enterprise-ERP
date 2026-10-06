@@ -6,7 +6,7 @@ import {
   X, Zap, Fuel, Wrench, Building2, ShieldCheck, FileSpreadsheet, IndianRupee
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { formatDate, toInputDate, formatCurrency } from '@/lib/formatters'
 import { useAuth } from '@/contexts/AuthContext'
@@ -268,53 +268,46 @@ export function ExpensesPage() {
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-red-500/10 flex items-center justify-center text-red-600 shrink-0">
-            <IndianRupee className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Total Indirect Expenses</p>
-            <p className="text-xl font-bold text-on-surface font-mono">
-              ₹{metrics.totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
-            <Zap className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Electricity &amp; Power</p>
-            <p className="text-xl font-bold text-amber-600 font-mono">
-              ₹{metrics.electricity.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0">
-            <Fuel className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Diesel &amp; DG Sets Fuel</p>
-            <p className="text-xl font-bold text-blue-600 font-mono">
-              ₹{metrics.dieselFuel.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-purple-500/10 flex items-center justify-center text-purple-600 shrink-0">
-            <Wrench className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Repairs &amp; Maintenance</p>
-            <p className="text-xl font-bold text-purple-600 font-mono">
-              ₹{metrics.repairs.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
+        <KpiCard
+          title="Total Indirect Expenses"
+          value={metrics.totalAmount}
+          category="Total Overheads"
+          subtitle="Operating Indirect Vouchers"
+          prefix="₹"
+          icon={IndianRupee}
+          accentColor="rose"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Electricity & Power"
+          value={metrics.electricity}
+          category="Utilities"
+          subtitle="HT Transformer & Energy Bills"
+          prefix="₹"
+          icon={Zap}
+          accentColor="amber"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Diesel & DG Sets Fuel"
+          value={metrics.dieselFuel}
+          category="Fuel Cost"
+          subtitle="Back-up GenSet & Machine Fuel"
+          prefix="₹"
+          icon={Fuel}
+          accentColor="blue"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Repairs & Maintenance"
+          value={metrics.repairs}
+          category="Asset Upkeep"
+          subtitle="Mould & Hydraulic Maintenance"
+          prefix="₹"
+          icon={Wrench}
+          accentColor="purple"
+          formatValue={true}
+        />
       </div>
 
       {/* Filter and Search Bar */}

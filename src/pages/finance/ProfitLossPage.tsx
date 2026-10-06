@@ -7,6 +7,7 @@ import {
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatCurrency, formatDate } from '@/lib/formatters'
+import { KpiCard } from '@/components/shared/PageHeader'
 import type { Invoice, PurchaseInvoice, ProductionOrder, Company } from '@/types/database.types'
 import {
   type ExpenseRecord,
@@ -324,53 +325,66 @@ export function ProfitLossPage() {
 
       {/* Top Executive KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-        <div className="bg-surface rounded-2xl border border-outline-variant p-3.5 shadow-xs">
-          <span className="text-[11px] font-semibold uppercase text-outline">Operating Turnover</span>
-          <p className="text-lg font-bold text-blue-700 mt-1">
-            {formatCurrency(metrics.netSalesTurnover)}
-          </p>
-          <span className="text-[11px] text-outline">{metrics.salesCount} Invoices</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-3.5 shadow-xs">
-          <span className="text-[11px] font-semibold uppercase text-outline">Direct Materials (COGS)</span>
-          <p className="text-lg font-bold text-amber-700 mt-1">
-            {formatCurrency(metrics.directMaterialPurchases)}
-          </p>
-          <span className="text-[11px] text-outline">{metrics.purchasesCount} Material Bills</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-3.5 shadow-xs">
-          <span className="text-[11px] font-semibold uppercase text-outline">Gross Trading Profit</span>
-          <p className={`text-lg font-bold mt-1 ${metrics.grossProfit >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
-            {formatCurrency(metrics.grossProfit)}
-          </p>
-          <span className="text-[11px] text-outline">Margin: {metrics.grossMarginPct.toFixed(1)}%</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-3.5 shadow-xs">
-          <span className="text-[11px] font-semibold uppercase text-outline">Other Income</span>
-          <p className="text-lg font-bold text-emerald-600 mt-1">
-            +{formatCurrency(metrics.totalOtherIncome)}
-          </p>
-          <span className="text-[11px] text-outline">{metrics.incomeCount} Scrap/Sundry Receipts</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-3.5 shadow-xs">
-          <span className="text-[11px] font-semibold uppercase text-outline">Indirect Expenses</span>
-          <p className="text-lg font-bold text-red-600 mt-1">
-            -{formatCurrency(metrics.totalIndirectExpenses)}
-          </p>
-          <span className="text-[11px] text-outline">{metrics.expenseCount} Overhead Vouchers</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-3.5 shadow-xs bg-surface-container/30">
-          <span className="text-[11px] font-semibold uppercase text-outline">Net Operating Profit</span>
-          <p className={`text-lg font-bold mt-1 ${metrics.netOperatingProfit >= 0 ? 'text-primary' : 'text-red-600'}`}>
-            {formatCurrency(metrics.netOperatingProfit)}
-          </p>
-          <span className="text-[11px] font-semibold text-outline">Net Margin: {metrics.netMarginPct.toFixed(1)}%</span>
-        </div>
+        <KpiCard
+          title="Operating Turnover"
+          value={metrics.netSalesTurnover}
+          category="Revenue"
+          subtitle={`${metrics.salesCount} Invoices Billed`}
+          prefix="₹"
+          icon={TrendingUp}
+          accentColor="blue"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Direct Materials"
+          value={metrics.directMaterialPurchases}
+          category="COGS"
+          subtitle={`${metrics.purchasesCount} Material Bills`}
+          prefix="₹"
+          icon={Layers}
+          accentColor="amber"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Trading Profit"
+          value={metrics.grossProfit}
+          category="Gross"
+          subtitle={`Margin: ${metrics.grossMarginPct.toFixed(1)}%`}
+          prefix="₹"
+          icon={TrendingUp}
+          accentColor="emerald"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Other Income"
+          value={metrics.totalOtherIncome}
+          category="Sundry"
+          subtitle={`${metrics.incomeCount} Scrap Receipts`}
+          prefix="₹"
+          icon={DollarSign}
+          accentColor="emerald"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Indirect Expenses"
+          value={metrics.totalIndirectExpenses}
+          category="Overheads"
+          subtitle={`${metrics.expenseCount} Overhead Vouchers`}
+          prefix="₹"
+          icon={TrendingDown}
+          accentColor="rose"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Net Operating Profit"
+          value={metrics.netOperatingProfit}
+          category="EBITDA"
+          subtitle={`Net Margin: ${metrics.netMarginPct.toFixed(1)}%`}
+          prefix="₹"
+          icon={Factory}
+          accentColor={metrics.netOperatingProfit >= 0 ? 'primary' : 'rose'}
+          formatValue={true}
+        />
       </div>
 
       {/* Formal Trading Account / P&L Document */}

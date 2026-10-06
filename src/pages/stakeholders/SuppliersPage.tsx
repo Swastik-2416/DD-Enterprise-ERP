@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
@@ -124,6 +124,42 @@ export function SuppliersPage() {
             : undefined
         }
       />
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Total Vendors"
+          category="Supplier Network"
+          numericValue={suppliers.length}
+          subtitle="All registered vendor partners"
+          icon={Building2}
+          color="blue"
+        />
+        <KpiCard
+          title="Active Suppliers"
+          category="Operational"
+          numericValue={suppliers.filter(s => s.is_active).length}
+          subtitle="Currently active procurement accounts"
+          icon={User}
+          color="green"
+        />
+        <KpiCard
+          title="GST Registered"
+          category="Tax Compliant"
+          numericValue={suppliers.filter(s => !!s.gstin).length}
+          subtitle="Eligible for input tax credit (ITC)"
+          icon={Landmark}
+          color="indigo"
+        />
+        <KpiCard
+          title="Bank Details Verified"
+          category="NEFT / RTGS"
+          numericValue={suppliers.filter(s => !!s.bank_account).length}
+          subtitle="Ready for direct electronic payout"
+          icon={MapPin}
+          color="cyan"
+        />
+      </div>
 
       {/* Filters Bar */}
       <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">

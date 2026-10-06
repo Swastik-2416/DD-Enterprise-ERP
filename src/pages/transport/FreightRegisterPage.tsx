@@ -6,7 +6,7 @@ import {
   TrendingDown, DollarSign, X, Building2, Fuel
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatCurrency, formatDate, toInputDate } from '@/lib/formatters'
@@ -225,51 +225,45 @@ export function FreightRegisterPage() {
 
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-            <Truck className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Total Lorry Trips</p>
-            <p className="text-xl font-bold text-on-surface">{metrics.totalTrips}</p>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0">
-            <DollarSign className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Total Freight Billed</p>
-            <p className="text-lg font-bold text-on-surface font-mono">
-              ₹{metrics.totalFreight.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-green-500/10 flex items-center justify-center text-green-600 shrink-0">
-            <Fuel className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Driver / Fuel Advances</p>
-            <p className="text-lg font-bold text-on-surface font-mono">
-              ₹{metrics.totalAdvance.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
-            <TrendingDown className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Balance Freight Payable</p>
-            <p className="text-lg font-bold text-amber-600 font-mono">
-              ₹{metrics.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
+        <KpiCard
+          title="Total Lorry Trips"
+          value={metrics.totalTrips}
+          category="Logistics"
+          subtitle="Consignments Dispatched"
+          icon={Truck}
+          accentColor="primary"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Total Freight Billed"
+          value={metrics.totalFreight}
+          category="Freight Cost"
+          subtitle="Gross Transportation Value"
+          prefix="₹"
+          icon={DollarSign}
+          accentColor="blue"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Driver / Fuel Advances"
+          value={metrics.totalAdvance}
+          category="Disbursements"
+          subtitle="En-route Fuel & Advance"
+          prefix="₹"
+          icon={Fuel}
+          accentColor="emerald"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Balance Freight Payable"
+          value={metrics.totalPayable}
+          category="Pending Dues"
+          subtitle="Payable Upon POD Clearing"
+          prefix="₹"
+          icon={TrendingDown}
+          accentColor="amber"
+          formatValue={true}
+        />
       </div>
 
       {/* Filter and Search Bar */}

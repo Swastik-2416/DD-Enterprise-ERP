@@ -7,6 +7,7 @@ import {
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatCurrency, formatDate } from '@/lib/formatters'
+import { KpiCard } from '@/components/shared/PageHeader'
 import type { Customer, Supplier, Company } from '@/types/database.types'
 
 interface PartyLedgerPageProps {
@@ -453,46 +454,50 @@ export function PartyLedgerPage({ partyType }: PartyLedgerPageProps) {
           </div>
 
           {/* Financial Summary Cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-surface-container/30 border border-outline-variant/60 rounded-xl p-4">
-              <span className="text-xs font-semibold uppercase text-outline">Opening Balance</span>
-              <p className="text-lg font-bold text-on-surface mt-1">
-                {formatCurrency(openingBalance)}
-              </p>
-              <span className="text-[11px] text-outline">as on {formatDate(fromDate)}</span>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <KpiCard
+              title="Opening Balance"
+              category="Brought Forward"
+              numericValue={openingBalance}
+              prefix="₹"
+              subtitle={`as on ${formatDate(fromDate)}`}
+              icon={Wallet}
+              color="blue"
+            />
 
-            <div className="bg-surface-container/30 border border-outline-variant/60 rounded-xl p-4">
-              <span className="text-xs font-semibold uppercase text-outline">
-                {isCustomer ? 'Total Invoiced' : 'Total Bills Passed'}
-              </span>
-              <p className="text-lg font-bold text-blue-700 mt-1">
-                {formatCurrency(isCustomer ? totalDebit : totalCredit)}
-              </p>
-              <span className="text-[11px] text-outline">During selected period</span>
-            </div>
+            <KpiCard
+              title={isCustomer ? 'Total Invoiced' : 'Total Bills Passed'}
+              category={isCustomer ? 'Billed Out' : 'Vendor Bills'}
+              numericValue={isCustomer ? totalDebit : totalCredit}
+              prefix="₹"
+              subtitle="During selected period"
+              icon={ArrowUpRight}
+              color="cyan"
+            />
 
-            <div className="bg-surface-container/30 border border-outline-variant/60 rounded-xl p-4">
-              <span className="text-xs font-semibold uppercase text-outline">
-                {isCustomer ? 'Total Received' : 'Total Paid Out'}
-              </span>
-              <p className="text-lg font-bold text-emerald-700 mt-1">
-                {formatCurrency(isCustomer ? totalCredit : totalDebit)}
-              </p>
-              <span className="text-[11px] text-outline">During selected period</span>
-            </div>
+            <KpiCard
+              title={isCustomer ? 'Total Received' : 'Total Paid Out'}
+              category={isCustomer ? 'Collections' : 'Disbursements'}
+              numericValue={isCustomer ? totalCredit : totalDebit}
+              prefix="₹"
+              subtitle="During selected period"
+              icon={ArrowDownLeft}
+              color="green"
+            />
 
-            <div className="bg-primary/5 border border-primary/20 rounded-xl p-4">
-              <span className="text-xs font-semibold uppercase text-primary">Closing Outstanding</span>
-              <p className="text-xl font-bold text-primary mt-1">
-                {formatCurrency(closingBalance)}
-              </p>
-              <span className="text-[11px] text-outline">
-                {closingBalance > 0
+            <KpiCard
+              title="Closing Outstanding"
+              category="Net Balance"
+              numericValue={closingBalance}
+              prefix="₹"
+              subtitle={
+                closingBalance > 0
                   ? isCustomer ? 'Receivable from Customer' : 'Payable to Vendor'
-                  : 'Settled / Nil'}
-              </span>
-            </div>
+                  : 'Settled / Nil'
+              }
+              icon={Building2}
+              color={closingBalance > 0 ? 'amber' : 'green'}
+            />
           </div>
 
           {/* Ledger Table */}

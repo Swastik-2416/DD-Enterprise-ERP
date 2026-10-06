@@ -2,11 +2,12 @@ import { useState, useId } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Factory, Plus, Layers, Search, Edit2, Trash2,
-  X, Check, AlertCircle, Loader2, Sparkles, AlertTriangle, ExternalLink
+  X, Check, AlertCircle, Loader2, Sparkles, AlertTriangle, ExternalLink,
+  CheckCircle2, Boxes, Package
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
@@ -248,7 +249,44 @@ export function BomPage() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="space-y-6">
+          {/* Recipe Metrics */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <KpiCard
+              title="Total BOM Formulas"
+              category="Mix Formulations"
+              numericValue={boms.length}
+              subtitle="All registered concrete mix designs"
+              icon={Layers}
+              color="blue"
+            />
+            <KpiCard
+              title="Active Production Recipes"
+              category="Operational"
+              numericValue={boms.filter(b => b.is_active).length}
+              subtitle="Formulas active for batching"
+              icon={CheckCircle2}
+              color="green"
+            />
+            <KpiCard
+              title="Paver Products Covered"
+              category="FG Coverage"
+              numericValue={new Set(boms.map(b => b.finished_good_id)).size}
+              subtitle="Distinct finished good items"
+              icon={Package}
+              color="purple"
+            />
+            <KpiCard
+              title="Ingredient Items"
+              category="Raw Materials"
+              numericValue={rawMaterials.length}
+              subtitle="Cement, sand, chips, fly ash & pigments"
+              icon={Boxes}
+              color="amber"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column: BOM Recipe List */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
@@ -485,6 +523,7 @@ export function BomPage() {
               </div>
             )}
           </div>
+        </div>
         </div>
       )}
 

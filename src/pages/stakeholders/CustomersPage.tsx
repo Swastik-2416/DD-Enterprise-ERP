@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { formatCurrency } from '@/lib/formatters'
 import { supabase } from '@/lib/supabase'
@@ -139,6 +139,14 @@ export function CustomersPage() {
     setShowForm(true)
   }
 
+  const totalReceivables = Object.values(outstandingMap).reduce((s, v) => s + (Number(v) || 0), 0)
+  const activeCount = customers.filter(c => c.is_active).length
+  const creditRiskCount = customers.filter(c => {
+    const owed = outstandingMap[c.id] ?? 0
+    const limit = Number(c.credit_limit) || 0
+    return limit > 0 && owed >= limit * 0.85
+  }).length
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -155,6 +163,43 @@ export function CustomersPage() {
             : undefined
         }
       />
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Total Clients"
+          category="Directory"
+          numericValue={customers.length}
+          subtitle="All registered buyers"
+          icon={UserCheck}
+          color="blue"
+        />
+        <KpiCard
+          title="Active Accounts"
+          category="Operational"
+          numericValue={activeCount}
+          subtitle="Transacting client businesses"
+          icon={User}
+          color="green"
+        />
+        <KpiCard
+          title="Pending Receivables"
+          category="Credit Ledger"
+          numericValue={totalReceivables}
+          prefix="₹"
+          subtitle="Total outstanding unpaid balances"
+          icon={IndianRupee}
+          color="amber"
+        />
+        <KpiCard
+          title="High Credit Exposure"
+          category="Credit Watch"
+          numericValue={creditRiskCount}
+          subtitle="Accounts exceeding 85% credit limit"
+          icon={AlertTriangle}
+          color={creditRiskCount > 0 ? 'red' : 'cyan'}
+        />
+      </div>
 
       {/* Filters Bar */}
       <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">

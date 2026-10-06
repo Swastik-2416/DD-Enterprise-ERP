@@ -2,13 +2,15 @@ import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   FileText, Download, Calendar, Search, Filter,
-  Building2, CheckCircle2, Clock, AlertCircle, ArrowUpRight
+  Building2, CheckCircle2, Clock, AlertCircle, ArrowUpRight,
+  IndianRupee, ShoppingBag
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatCurrency, formatDate } from '@/lib/formatters'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { KpiCard } from '@/components/shared/PageHeader'
 import type { Invoice, Customer } from '@/types/database.types'
 
 interface InvoiceWithParty extends Invoice {
@@ -172,37 +174,46 @@ export function SalesRegisterPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-outline">Taxable Turnover</span>
-          <p className="text-xl font-bold text-on-surface mt-1">
-            {formatCurrency(totals.taxable)}
-          </p>
-          <span className="text-xs text-outline">{totals.count} Invoices</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-outline">Output GST (CGST + SGST)</span>
-          <p className="text-xl font-bold text-blue-700 mt-1">
-            {formatCurrency(totals.cgst + totals.sgst)}
-          </p>
-          <span className="text-xs text-outline">CGST: {formatCurrency(totals.cgst)} · SGST: {formatCurrency(totals.sgst)}</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-outline">Gross Invoiced Total</span>
-          <p className="text-xl font-bold text-emerald-700 mt-1">
-            {formatCurrency(totals.total)}
-          </p>
-          <span className="text-xs text-outline">Collected: {formatCurrency(totals.paid)}</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-red-600">Total Outstanding Due</span>
-          <p className="text-xl font-bold text-red-600 mt-1">
-            {formatCurrency(totals.due)}
-          </p>
-          <span className="text-xs text-outline">Pending collections</span>
-        </div>
+        <KpiCard
+          title="Taxable Turnover"
+          value={totals.taxable}
+          category="Turnover"
+          subtitle={`${totals.count} Tax Invoices`}
+          prefix="₹"
+          icon={FileText}
+          accentColor="primary"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Output GST (CGST + SGST)"
+          value={totals.cgst + totals.sgst}
+          category="GST Output"
+          subtitle={`CGST: ${formatCurrency(totals.cgst)} · SGST: ${formatCurrency(totals.sgst)}`}
+          prefix="₹"
+          icon={IndianRupee}
+          accentColor="blue"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Gross Invoiced Total"
+          value={totals.total}
+          category="Realized & Billed"
+          subtitle={`Collected: ${formatCurrency(totals.paid)}`}
+          prefix="₹"
+          icon={ShoppingBag}
+          accentColor="emerald"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Total Outstanding Due"
+          value={totals.due}
+          category="Receivables"
+          subtitle="Pending Customer Collections"
+          prefix="₹"
+          icon={AlertCircle}
+          accentColor="rose"
+          formatValue={true}
+        />
       </div>
 
       {/* Filter Bar */}

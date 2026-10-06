@@ -48,11 +48,13 @@ export function PageHeader({ title, subtitle, icon: Icon, actions, action }: Pag
 
 export interface KpiCardProps {
   title: string
-  value: string
+  value?: string | number
   subtitle?: string
   icon?: LucideIcon
   trend?: { value: string; positive: boolean }
-  color?: 'blue' | 'green' | 'red' | 'amber' | 'purple' | 'cyan' | 'indigo'
+  color?: 'blue' | 'green' | 'red' | 'amber' | 'purple' | 'cyan' | 'indigo' | string
+  accentColor?: string
+  formatValue?: boolean
   category?: string
   badge?: string
   numericValue?: number
@@ -61,6 +63,25 @@ export interface KpiCardProps {
   decimals?: number
   actionLink?: { label: string; href: string }
   children?: React.ReactNode
+}
+
+const COLOR_MAP: Record<string, keyof typeof COLOR_STYLES> = {
+  blue: 'blue',
+  primary: 'blue',
+  green: 'green',
+  emerald: 'green',
+  teal: 'green',
+  red: 'red',
+  rose: 'red',
+  amber: 'amber',
+  orange: 'amber',
+  yellow: 'amber',
+  purple: 'purple',
+  violet: 'purple',
+  cyan: 'cyan',
+  indigo: 'indigo',
+  slate: 'blue',
+  gray: 'blue',
 }
 
 const COLOR_STYLES = {
@@ -182,6 +203,8 @@ export function KpiCard({
   icon: Icon,
   trend,
   color = 'blue',
+  accentColor,
+  formatValue,
   category,
   badge,
   numericValue,
@@ -191,7 +214,8 @@ export function KpiCard({
   actionLink,
   children,
 }: KpiCardProps) {
-  const styles = COLOR_STYLES[color] || COLOR_STYLES.blue
+  const resolvedColor = accentColor || color || 'blue'
+  const styles = COLOR_STYLES[COLOR_MAP[resolvedColor] || 'blue'] || COLOR_STYLES.blue
 
   return (
     <div
@@ -254,8 +278,15 @@ export function KpiCard({
                   suffix={suffix}
                   decimals={decimals ?? (prefix === '₹' ? 2 : 0)}
                 />
+              ) : typeof value === 'number' ? (
+                <AnimatedNumber
+                  value={value}
+                  prefix={prefix}
+                  suffix={suffix}
+                  decimals={decimals ?? (prefix === '₹' ? 2 : 0)}
+                />
               ) : (
-                value
+                value ?? ''
               )}
             </div>
 

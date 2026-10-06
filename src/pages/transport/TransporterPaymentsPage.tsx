@@ -6,7 +6,7 @@ import {
   TrendingDown, FileText, X
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { formatCurrency, formatDate, toInputDate } from '@/lib/formatters'
 import {
@@ -186,39 +186,34 @@ export function TransporterPaymentsPage() {
 
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-green-500/10 flex items-center justify-center text-green-600 shrink-0">
-            <CreditCard className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Total Freight Disbursements</p>
-            <p className="text-xl font-bold text-on-surface font-mono">
-              ₹{metrics.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
+        <KpiCard
+          title="Total Freight Paid"
+          category="Settled Freight"
+          numericValue={metrics.totalPaid}
+          prefix="₹"
+          subtitle="Cleared lorry freight disbursements"
+          icon={CreditCard}
+          color="green"
+        />
 
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
-            <TrendingDown className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Pending Transporter Payables</p>
-            <p className="text-xl font-bold text-amber-600 font-mono">
-              ₹{metrics.totalOutstanding.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </p>
-          </div>
-        </div>
+        <KpiCard
+          title="Pending Payables"
+          category="Outstanding Dues"
+          numericValue={metrics.totalOutstanding}
+          prefix="₹"
+          subtitle="Pending transporter balance"
+          icon={TrendingDown}
+          color="amber"
+        />
 
-        <div className="bg-surface rounded-xl p-4 border border-outline-variant shadow-xs flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-            <FileText className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-outline">Vouchers Recorded</p>
-            <p className="text-xl font-bold text-on-surface">{metrics.paymentsCount}</p>
-          </div>
-        </div>
+        <KpiCard
+          title="Payment Vouchers"
+          category="Disbursement Entries"
+          numericValue={metrics.paymentsCount}
+          subtitle="Total settlement receipts logged"
+          icon={FileText}
+          color="blue"
+        />
       </div>
 
       {/* Transporter Balance Overview Cards */}

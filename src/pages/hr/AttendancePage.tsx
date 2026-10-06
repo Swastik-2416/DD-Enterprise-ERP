@@ -7,7 +7,7 @@ import {
   UserX, UserMinus, Factory, Award
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { formatDate, toInputDate, formatCurrency } from '@/lib/formatters'
 import { useAuth } from '@/contexts/AuthContext'
@@ -426,65 +426,46 @@ export function AttendancePage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-              <Users className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-semibold uppercase text-outline">Workforce Present</span>
-          </div>
-          <p className="text-2xl font-bold text-on-surface font-mono mt-2">
-            {metrics.present} <span className="text-sm font-normal text-outline">/ {metrics.totalWorkers}</span>
-          </p>
-          <span className="text-xs text-outline">
-            {metrics.attendancePct}% Attendance Rate
-          </span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
-              <Clock className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-semibold uppercase text-outline">Overtime (OT) Logged</span>
-          </div>
-          <p className="text-2xl font-bold text-amber-600 font-mono mt-2">
-            {metrics.totalOtHours} <span className="text-sm font-normal text-outline">Hours</span>
-          </p>
-          <span className="text-xs text-outline">
-            Extra plant production hours
-          </span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-red-500/10 flex items-center justify-center text-red-600 shrink-0">
-              <UserX className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-semibold uppercase text-outline">Absentees Today</span>
-          </div>
-          <p className="text-2xl font-bold text-red-600 font-mono mt-2">
-            {metrics.absent} <span className="text-sm font-normal text-outline">Workers</span>
-          </p>
-          <span className="text-xs text-outline">
-            {metrics.halfDay > 0 ? `(${metrics.halfDay} Half Day)` : 'Full Absentees'}
-          </span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-600 shrink-0">
-              <IndianRupee className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-semibold uppercase text-outline">Estimated Daily Wage Bill</span>
-          </div>
-          <p className="text-2xl font-bold text-emerald-700 font-mono mt-2">
-            ₹{metrics.totalWages.toLocaleString('en-IN')}
-          </p>
-          <span className="text-xs text-outline">
-            Base Wages + OT Disbursement
-          </span>
-        </div>
+        <KpiCard
+          title="Workforce Present"
+          value={metrics.present}
+          category="Workforce"
+          subtitle={`${metrics.attendancePct}% Attendance Rate`}
+          suffix={` / ${metrics.totalWorkers}`}
+          icon={Users}
+          accentColor="primary"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Overtime (OT) Logged"
+          value={metrics.totalOtHours}
+          category="Overtime"
+          subtitle="Extra Plant Production Hours"
+          suffix=" Hours"
+          icon={Clock}
+          accentColor="amber"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Absentees Today"
+          value={metrics.absent}
+          category="Absence"
+          subtitle={metrics.halfDay > 0 ? `(${metrics.halfDay} Half Day Recorded)` : 'Zero Full Absenteeism'}
+          suffix=" Workers"
+          icon={UserX}
+          accentColor="rose"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Estimated Daily Wage Bill"
+          value={metrics.totalWages}
+          category="Payroll Accrual"
+          subtitle="Base Wages + OT Disbursement"
+          prefix="₹"
+          icon={IndianRupee}
+          accentColor="emerald"
+          formatValue={true}
+        />
       </div>
 
       {/* Filter and Search Bar */}

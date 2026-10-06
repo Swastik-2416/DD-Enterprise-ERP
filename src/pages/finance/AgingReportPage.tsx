@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatCurrency, formatDate } from '@/lib/formatters'
+import { KpiCard } from '@/components/shared/PageHeader'
 import type { Customer, Supplier, Invoice, PurchaseInvoice } from '@/types/database.types'
 
 interface AgingBucket {
@@ -327,55 +328,66 @@ export function AgingReportPage() {
 
       {/* Aging KPI Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-outline">Total Pending</span>
-          <p className="text-xl font-bold text-on-surface mt-1">
-            {formatCurrency(totals.total)}
-          </p>
-          <span className="text-[11px] text-outline">{filteredRows.length} Parties</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-emerald-700">Current (Not Due)</span>
-          <p className="text-xl font-bold text-emerald-700 mt-1">
-            {formatCurrency(totals.current)}
-          </p>
-          <span className="text-[11px] text-outline">Within term</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-blue-700">1 – 30 Days</span>
-          <p className="text-xl font-bold text-blue-700 mt-1">
-            {formatCurrency(totals.days1_30)}
-          </p>
-          <span className="text-[11px] text-outline">Recent overdue</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-amber-600">31 – 60 Days</span>
-          <p className="text-xl font-bold text-amber-600 mt-1">
-            {formatCurrency(totals.days31_60)}
-          </p>
-          <span className="text-[11px] text-outline">Follow-up needed</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-outline-variant p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-orange-600">61 – 90 Days</span>
-          <p className="text-xl font-bold text-orange-600 mt-1">
-            {formatCurrency(totals.days61_90)}
-          </p>
-          <span className="text-[11px] text-outline">Aging overdue</span>
-        </div>
-
-        <div className="bg-surface rounded-2xl border border-red-200 dark:border-red-900/50 bg-red-50/20 dark:bg-red-950/10 p-4 shadow-xs">
-          <span className="text-xs font-semibold uppercase text-red-600 flex items-center gap-1">
-            <AlertTriangle className="h-3 w-3" /> 90+ Days
-          </span>
-          <p className="text-xl font-bold text-red-600 mt-1">
-            {formatCurrency(totals.days90_plus)}
-          </p>
-          <span className="text-[11px] text-red-500 font-medium">Critical recovery</span>
-        </div>
+        <KpiCard
+          title="Total Pending"
+          value={totals.total}
+          category="Accounts"
+          subtitle={`${filteredRows.length} Ledger Parties`}
+          prefix="₹"
+          icon={Building2}
+          accentColor="primary"
+          formatValue={true}
+        />
+        <KpiCard
+          title="Current"
+          value={totals.current}
+          category="Not Due"
+          subtitle="Within Standard Terms"
+          prefix="₹"
+          icon={Clock}
+          accentColor="emerald"
+          formatValue={true}
+        />
+        <KpiCard
+          title="1 – 30 Days"
+          value={totals.days1_30}
+          category="Early Age"
+          subtitle="Recent Overdue"
+          prefix="₹"
+          icon={Clock}
+          accentColor="blue"
+          formatValue={true}
+        />
+        <KpiCard
+          title="31 – 60 Days"
+          value={totals.days31_60}
+          category="Mid Age"
+          subtitle="Payment Follow-up"
+          prefix="₹"
+          icon={Clock}
+          accentColor="amber"
+          formatValue={true}
+        />
+        <KpiCard
+          title="61 – 90 Days"
+          value={totals.days61_90}
+          category="Late Age"
+          subtitle="High Risk Overdue"
+          prefix="₹"
+          icon={Clock}
+          accentColor="purple"
+          formatValue={true}
+        />
+        <KpiCard
+          title="90+ Days"
+          value={totals.days90_plus}
+          category="Critical"
+          subtitle="Critical Recovery Action"
+          prefix="₹"
+          icon={AlertTriangle}
+          accentColor="rose"
+          formatValue={true}
+        />
       </div>
 
       {/* Search Bar */}
