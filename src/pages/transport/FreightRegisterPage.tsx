@@ -37,7 +37,6 @@ const SEED_TRIPS: FreightTrip[] = [
     driver_name: 'Bapi Mondal',
     driver_phone: '9831998877',
     trip_type: 'sales_dispatch',
-    challan_ref: 'DC-2425-0001',
     lr_number: 'LR-8921',
     origin: 'Factory Site, Beside NH-34, Amdanga',
     destination: 'Kalyani Expressway Flyover Site, Nadia',
@@ -67,7 +66,6 @@ const SEED_TRIPS: FreightTrip[] = [
     driver_name: 'Jaswant Singh',
     driver_phone: '9830554433',
     trip_type: 'sales_dispatch',
-    challan_ref: 'DC-2425-0002',
     lr_number: 'LR-9014',
     origin: 'Factory Site, Beside NH-34, Amdanga',
     destination: 'Sunrise Greens Project, Rajarhat Kolkata',
@@ -97,7 +95,6 @@ const SEED_TRIPS: FreightTrip[] = [
     driver_name: 'Gopal Roy',
     driver_phone: '9831447788',
     trip_type: 'raw_material_inward',
-    challan_ref: 'GRN-2425-0001',
     lr_number: 'LR-7712',
     origin: 'Pakur Stone Quarry, Jharkhand',
     destination: 'Factory Site, Beside NH-34, Amdanga',
@@ -154,6 +151,7 @@ export function FreightRegisterPage() {
         t.transporter_name.toLowerCase().includes(search.toLowerCase()) ||
         t.vehicle_number.toLowerCase().includes(search.toLowerCase()) ||
         t.destination.toLowerCase().includes(search.toLowerCase()) ||
+        (t.lr_number && t.lr_number.toLowerCase().includes(search.toLowerCase())) ||
         (t.challan_ref && t.challan_ref.toLowerCase().includes(search.toLowerCase()))
 
       const matchType = typeFilter === 'all' || t.trip_type === typeFilter
@@ -211,7 +209,7 @@ export function FreightRegisterPage() {
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <PageHeader
         title="Freight Register"
-        subtitle="Log lorry trips, transit challans, per-ton & per-trip transport freight, fuel advances & pending settlements"
+        subtitle="Log lorry trips, vehicle freight, fuel advances & transporter settlements"
         icon={Truck}
         action={{
           label: 'Log Freight Trip',
@@ -337,7 +335,7 @@ export function FreightRegisterPage() {
                   <th className="py-3 px-4">Trip No & Date</th>
                   <th className="py-3 px-4">Transporter & Vehicle</th>
                   <th className="py-3 px-4">Route & Material</th>
-                  <th className="py-3 px-4">Challan / LR Ref</th>
+                  <th className="py-3 px-4">LR / Ref No</th>
                   <th className="py-3 px-4 text-right">Freight Amount</th>
                   <th className="py-3 px-4 text-right">Advance / Balance</th>
                   <th className="py-3 px-4 text-center">Status</th>
@@ -379,13 +377,9 @@ export function FreightRegisterPage() {
 
                     {/* Ref */}
                     <td className="py-3 px-4">
-                      {trip.challan_ref ? (
-                        <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-surface-container rounded">
-                          {trip.challan_ref}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-outline font-mono">LR: {trip.lr_number || '—'}</span>
-                      )}
+                      <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-surface-container rounded">
+                        {trip.lr_number || trip.challan_ref || '—'}
+                      </span>
                       <div className="text-[10px] text-outline uppercase mt-0.5">
                         {trip.trip_type.replace('_', ' ')}
                       </div>
@@ -725,13 +719,13 @@ function FreightTripFormModal({ existingTrip, existingTrips, onSave, onClose }: 
 
             <div>
               <label className="block text-xs font-semibold text-on-surface mb-1">
-                Challan / LR Reference
+                LR / Waybill Reference No.
               </label>
               <input
                 type="text"
                 value={challanRef}
                 onChange={e => setChallanRef(e.target.value)}
-                placeholder="e.g. DC-2425-0001 or LR-8921"
+                placeholder="e.g. LR-8921 or WB-9014"
                 className="w-full px-3 py-2 text-sm font-mono border border-outline-variant rounded-lg bg-surface"
               />
             </div>

@@ -14,11 +14,17 @@ const pageVariants: any = {
 
 export function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const location = useLocation()
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <Sidebar
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed(c => !c)}
+      />
 
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <OfflineBanner />
@@ -45,3 +51,4 @@ export function AppShell() {
     </div>
   )
 }
+

@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ShoppingBag, Plus, Search, Eye, Filter, Printer,
   FileText, Trash2, X, Check, Loader2, ArrowRight,
   CheckCircle2, XCircle, Package, Sparkles, Building2, MapPin,
-  TrendingUp, IndianRupee, CreditCard
+  TrendingUp, IndianRupee, CreditCard, Edit3
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
@@ -128,6 +128,7 @@ export function InvoicesPage() {
   const [typeFilter, setTypeFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceWithCustomer | null>(null)
+  const [editingInvoice, setEditingInvoice] = useState<InvoiceWithCustomer | null>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
 
   const { data: invoices = [], isLoading: invoicesLoading } = useInvoices(companyId)
@@ -354,7 +355,10 @@ export function InvoicesPage() {
             ? {
                 label: 'Create Invoice',
                 icon: Plus,
-                onClick: () => setShowCreateModal(true),
+                onClick: () => {
+                  setEditingInvoice(null)
+                  setShowCreateModal(true)
+                },
               }
             : undefined
         }
