@@ -3,7 +3,7 @@ import {
   Truck, Plus, Search, Filter,
   Calendar, CheckCircle2, Clock, MapPin,
   CreditCard, Trash2, Edit3, ArrowRight,
-  TrendingDown, DollarSign, X, Building2, Fuel
+  TrendingDown, DollarSign, X, Building2
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
@@ -222,16 +222,7 @@ export function FreightRegisterPage() {
       />
 
       {/* Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard
-          title="Total Lorry Trips"
-          value={metrics.totalTrips}
-          category="Logistics"
-          subtitle="Consignments Dispatched"
-          icon={Truck}
-          accentColor="primary"
-          formatValue={true}
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <KpiCard
           title="Total Freight Billed"
           value={metrics.totalFreight}
@@ -240,16 +231,6 @@ export function FreightRegisterPage() {
           prefix="₹"
           icon={DollarSign}
           accentColor="blue"
-          formatValue={true}
-        />
-        <KpiCard
-          title="Driver / Fuel Advances"
-          value={metrics.totalAdvance}
-          category="Disbursements"
-          subtitle="En-route Fuel & Advance"
-          prefix="₹"
-          icon={Fuel}
-          accentColor="emerald"
           formatValue={true}
         />
         <KpiCard
