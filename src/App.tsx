@@ -13,6 +13,7 @@ import { WarehousesPage } from '@/pages/master/WarehousesPage'
 import { WarehouseTransfersPage } from '@/pages/inventory/WarehouseTransfersPage'
 import { SuppliersPage } from '@/pages/stakeholders/SuppliersPage'
 import { CustomersPage } from '@/pages/stakeholders/CustomersPage'
+import { TransportersPage } from '@/pages/stakeholders/TransportersPage'
 import { PurchaseOrdersPage } from '@/pages/procurement/PurchaseOrdersPage'
 import { PurchaseInvoicesPage } from '@/pages/procurement/PurchaseInvoicesPage'
 import { GoodsReceiptsPage } from '@/pages/procurement/GoodsReceiptsPage'
@@ -74,7 +75,7 @@ export default function App() {
           />
           <Route
             path="stakeholders/transporters"
-            element={<PlaceholderPage title="Transporters" subtitle="Vehicle fleet, drivers, lorry freight agreements & challans" />}
+            element={<TransportersPage />}
           />
 
           {/* Procurement */}

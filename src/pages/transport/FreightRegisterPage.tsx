@@ -3,7 +3,8 @@ import {
   Truck, Plus, Search, Filter,
   Calendar, CheckCircle2, Clock, MapPin,
   CreditCard, Trash2, Edit3, ArrowRight,
-  TrendingDown, DollarSign, X, Building2
+  TrendingDown, DollarSign, X, Building2,
+  Package, Sparkles
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
@@ -13,10 +14,24 @@ import { formatCurrency, formatDate, toInputDate } from '@/lib/formatters'
 import {
   type FreightTrip,
   type Transporter,
-  SEED_TRANSPORTERS
+  type DeliveryChallanRecord,
+  SEED_TRANSPORTERS,
+  SEED_CHALLANS
 } from '@/types/transport.types'
 
 const LS_KEY = 'dd_freight_register_trips'
+const LS_CHALLANS_KEY = 'dd_delivery_challans_list'
+
+function loadStoredChallans(): DeliveryChallanRecord[] {
+  try {
+    const raw = localStorage.getItem(LS_CHALLANS_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed
+    }
+  } catch {}
+  return SEED_CHALLANS
+}
 
 function generateTripNumber(existing: FreightTrip[]): string {
   const seq = existing.length + 1
@@ -482,6 +497,9 @@ interface TripFormModalProps {
 }
 
 function FreightTripFormModal({ existingTrip, existingTrips, onSave, onClose }: TripFormModalProps) {
+  const availableChallans = useMemo(() => loadStoredChallans(), [])
+  const [selectedChallanNo, setSelectedChallanNo] = useState(existingTrip?.challan_ref || '')
+
   const [date, setDate] = useState(existingTrip?.date || toInputDate(new Date()))
   const [transporterName, setTransporterName] = useState(
     existingTrip?.transporter_name || 'Maa Tara Roadways'
@@ -517,6 +535,86 @@ function FreightTripFormModal({ existingTrip, existingTrips, onSave, onClose }: 
     existingTrip?.status || 'in_transit'
   )
   const [notes, setNotes] = useState(existingTrip?.notes || '')
+
+  const handleSelectChallan = (challanNo: string) => {
+    setSelectedChallanNo(challanNo)
+    setChallanRef(challanNo)
+    if (!challanNo) return
+
+    const challan = availableChallans.find(
+      c => c.challan_number.toLowerCase() === challanNo.trim().toLowerCase()
+    )
+    if (!challan) return
+
+    // 1. Trip Date
+    if (challan.date) {
+      setDate(toInputDate(challan.date))
+    }
+
+    // 2. Transporter Name
+    if (challan.transporter_name) {
+      setTransporterName(challan.transporter_name)
+    }
+
+    // 3. Vehicle Number
+    if (challan.vehicle_number) {
+      setVehicleNumber(challan.vehicle_number.toUpperCase())
+    }
+
+    // 4. Driver Name & Phone
+    if (challan.driver_name) {
+      setDriverName(challan.driver_name)
+    }
+    if (challan.driver_phone) {
+      setDriverPhone(challan.driver_phone)
+    }
+
+    // 5. Destination (To Site / Delivery Point)
+    if (challan.site_address) {
+      setDestination(challan.site_address)
+    } else if (challan.customer_name) {
+      setDestination(challan.customer_name)
+    }
+
+    // 6. Material Description (autofill from challan lines)
+    if (challan.lines && challan.lines.length > 0) {
+      const desc = challan.lines
+        .map(l => l.item_name)
+        .filter(Boolean)
+        .join(', ')
+      setMaterialDescription(desc || 'Concrete Paver Blocks')
+
+      // 7. Quantity
+      const totalQty =
+        challan.total_qty ||
+        challan.lines.reduce((s, l) => s + (Number(l.dispatch_qty) || 0), 0)
+      if (totalQty > 0) {
+        setQuantity(totalQty)
+      }
+
+      // 8. Unit
+      const detectedUnit = challan.lines[0]?.item_unit || 'Sq.Ft'
+      setUnit(detectedUnit)
+
+      // 9. Rate Basis (rateType)
+      const u = detectedUnit.toLowerCase()
+      if (u.includes('sq') || u.includes('ft')) {
+        setRateType('per_sqft')
+      } else if (u.includes('mt') || u.includes('ton')) {
+        setRateType('per_ton')
+      } else {
+        setRateType('per_trip')
+      }
+    }
+
+    // Linked references
+    if (challan.lr_number) {
+      setLrNumber(challan.lr_number)
+    }
+    setTripType('sales_dispatch')
+
+    toast.success(`Auto-filled from Challan ${challan.challan_number}`)
+  }
 
   // Calculate Base and Total
   const baseFreight = useMemo(() => {
@@ -609,6 +707,40 @@ function FreightTripFormModal({ existingTrip, existingTrips, onSave, onClose }: 
 
         {/* Body */}
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-5 flex-1">
+          {/* Quick Autofill from Delivery Challan Banner */}
+          <div className="bg-primary/5 border border-primary/25 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-2.5">
+              <span className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
+                <Package className="h-4 w-4" />
+              </span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-on-surface">Auto-fill from Delivery Challan</span>
+                  <span className="text-[10px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20 flex items-center gap-1">
+                    <Sparkles className="h-2.5 w-2.5" /> Auto Fetch
+                  </span>
+                </div>
+                <p className="text-[11px] text-outline mt-0.5">
+                  Selecting a challan auto-populates date, transporter, vehicle, destination, items, quantity, unit &amp; rate basis
+                </p>
+              </div>
+            </div>
+            <div className="w-full sm:w-80 shrink-0">
+              <select
+                value={selectedChallanNo}
+                onChange={e => handleSelectChallan(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono font-semibold border border-primary/30 rounded-lg bg-surface text-on-surface focus:outline-none focus:ring-2 focus:ring-primary shadow-xs"
+              >
+                <option value="">-- Choose Challan to Auto-fill --</option>
+                {availableChallans.map(c => (
+                  <option key={c.id} value={c.challan_number}>
+                    {c.challan_number} — {c.customer_name} ({c.vehicle_number})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           {/* Row 1: Transporter & Vehicle */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
@@ -699,16 +831,31 @@ function FreightTripFormModal({ existingTrip, existingTrips, onSave, onClose }: 
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-on-surface mb-1">
-                LR / Waybill Reference No.
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-on-surface">
+                  Challan / LR Reference No.
+                </label>
+                {challanRef && (
+                  <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
+                    <CheckCircle2 className="h-3 w-3" /> Linked
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
+                list="freight-challans-list"
                 value={challanRef}
-                onChange={e => setChallanRef(e.target.value)}
-                placeholder="e.g. LR-8921 or WB-9014"
-                className="w-full px-3 py-2 text-sm font-mono border border-outline-variant rounded-lg bg-surface"
+                onChange={e => handleSelectChallan(e.target.value)}
+                placeholder="e.g. DC-2425-0001 or LR-8921"
+                className="w-full px-3 py-2 text-sm font-mono border border-outline-variant rounded-lg bg-surface focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
+              <datalist id="freight-challans-list">
+                {availableChallans.map(c => (
+                  <option key={c.id} value={c.challan_number}>
+                    {c.customer_name} — {c.vehicle_number}
+                  </option>
+                ))}
+              </datalist>
             </div>
           </div>
 
@@ -751,9 +898,16 @@ function FreightTripFormModal({ existingTrip, existingTrips, onSave, onClose }: 
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div className="sm:col-span-2">
-                <label className="block text-[11px] font-semibold text-on-surface mb-1">
-                  Material Description
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-semibold text-on-surface">
+                    Material Description
+                  </label>
+                  {selectedChallanNo && (
+                    <span className="text-[10px] text-primary font-medium flex items-center gap-1">
+                      <Sparkles className="h-2.5 w-2.5" /> from {selectedChallanNo}
+                    </span>
+                  )}
+                </div>
                 <input
                   type="text"
                   value={materialDescription}
