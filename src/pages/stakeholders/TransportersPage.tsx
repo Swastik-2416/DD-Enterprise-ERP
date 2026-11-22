@@ -1,20 +1,28 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Truck, Plus, Search, Edit3, Trash2, Building2,
-  Phone, MapPin, X, CheckCircle2, XCircle, Car
+  Phone, MapPin, X, CheckCircle2, XCircle, Car,
+  Eye, ExternalLink, Copy, Check, FileText,
+  IndianRupee, Calendar
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { formatCurrency } from '@/lib/formatters'
 import { SEED_TRANSPORTERS } from '@/types/transport.types'
-import type { Transporter } from '@/types/transport.types'
+import type { Transporter, FreightTrip } from '@/types/transport.types'
 
 const LS_KEY = 'dd_transporters_list'
+const LS_TRIPS_KEY = 'dd_freight_register_trips'
 
 function loadTransporters(): Transporter[] {
   try {
     const raw = localStorage.getItem(LS_KEY)
-    if (raw) return JSON.parse(raw) as Transporter[]
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed
+    }
   } catch {/* ignore */}
   return SEED_TRANSPORTERS
 }
@@ -23,11 +31,479 @@ function saveTransporters(list: Transporter[]) {
   localStorage.setItem(LS_KEY, JSON.stringify(list))
 }
 
+function loadTrips(): FreightTrip[] {
+  try {
+    const raw = localStorage.getItem(LS_TRIPS_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed
+    }
+  } catch {/* ignore */}
+  return []
+}
+
 function generateId() {
   return `trans-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 }
 
-// ─── Form Modal ──────────────────────────────────────────────────────────────
+// ─── Complete Transporter Detail View Modal ──────────────────────────────────
+
+interface ViewModalProps {
+  transporter: Transporter
+  trips: FreightTrip[]
+  onClose: () => void
+  onEdit: () => void
+  onUpdateVehicles: (vehicles: string[]) => void
+}
+
+function TransporterDetailModal({
+  transporter,
+  trips,
+  onClose,
+  onEdit,
+  onUpdateVehicles,
+}: ViewModalProps) {
+  const navigate = useNavigate()
+  const [activeTab, setActiveTab] = useState<'overview' | 'fleet' | 'trips'>('overview')
+  const [newVehicle, setNewVehicle] = useState('')
+  const [copiedField, setCopiedField] = useState<string | null>(null)
+
+  // Filter trips for this transporter
+  const transporterTrips = useMemo(() => {
+    return trips.filter(
+      t =>
+        t.transporter_id === transporter.id ||
+        t.transporter_name?.toLowerCase().trim() === transporter.name.toLowerCase().trim()
+    )
+  }, [trips, transporter])
+
+  const totalBilled = transporterTrips.reduce((acc, t) => acc + (t.total_freight || 0), 0)
+  const totalAdvances = transporterTrips.reduce((acc, t) => acc + (t.advance_paid || 0), 0)
+  const totalBalance = transporterTrips.reduce((acc, t) => acc + (t.balance_payable || 0), 0)
+
+  const handleCopy = (text: string, field: string) => {
+    navigator.clipboard.writeText(text)
+    setCopiedField(field)
+    toast.success(`Copied ${field}`)
+    setTimeout(() => setCopiedField(null), 2000)
+  }
+
+  const handleAddVehicle = (e: React.FormEvent) => {
+    e.preventDefault()
+    const plate = newVehicle.trim().toUpperCase()
+    if (!plate) return
+    const current = transporter.vehicle_numbers || []
+    if (current.includes(plate)) {
+      toast.error('Vehicle already registered in fleet')
+      return
+    }
+    const updated = [...current, plate]
+    onUpdateVehicles(updated)
+    setNewVehicle('')
+    toast.success(`Added vehicle ${plate}`)
+  }
+
+  const handleRemoveVehicle = (plate: string) => {
+    const current = transporter.vehicle_numbers || []
+    const updated = current.filter(v => v !== plate)
+    onUpdateVehicles(updated)
+    toast.success(`Removed vehicle ${plate}`)
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        {/* Header */}
+        <div className="p-6 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-4 border-b border-slate-800">
+          <div className="flex items-center gap-4">
+            <div className="h-14 w-14 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-lg shrink-0">
+              <Truck className="h-7 w-7" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-xl font-bold tracking-tight text-white">{transporter.name}</h2>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                    transporter.is_active
+                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                      : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                  }`}
+                >
+                  {transporter.is_active ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
+                  {transporter.is_active ? 'Active Transporter' : 'Inactive'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-1 flex items-center gap-2">
+                {transporter.contact_person && <span>Contact: <strong className="text-slate-200">{transporter.contact_person}</strong></span>}
+                {transporter.city && <span>• {transporter.city}</span>}
+                {transporter.id && <span>• ID: <span className="font-mono text-slate-300">{transporter.id}</span></span>}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onEdit}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-xs font-medium border border-slate-700 transition-colors"
+            >
+              <Edit3 className="h-3.5 w-3.5 text-blue-400" />
+              Edit Transporter
+            </button>
+            <button
+              onClick={() => navigate('/transport/freight')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-medium shadow-sm transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Log Trip
+            </button>
+            <button
+              onClick={onClose}
+              className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Quick KPI Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-slate-100 border-b border-outline-variant">
+          <div className="bg-white p-4">
+            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Fleet Vehicles</p>
+            <p className="text-xl font-bold text-slate-900 mt-0.5">{transporter.vehicle_numbers?.length || 0}</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Registered trucks</p>
+          </div>
+          <div className="bg-white p-4">
+            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Trips</p>
+            <p className="text-xl font-bold text-blue-600 mt-0.5">{transporterTrips.length}</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Consignments logged</p>
+          </div>
+          <div className="bg-white p-4">
+            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Billed</p>
+            <p className="text-xl font-bold text-slate-900 mt-0.5">{formatCurrency(totalBilled)}</p>
+            <p className="text-[11px] text-emerald-600 mt-0.5">Adv: {formatCurrency(totalAdvances)}</p>
+          </div>
+          <div className="bg-white p-4">
+            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Pending Balance</p>
+            <p className="text-xl font-bold text-amber-600 mt-0.5">{formatCurrency(totalBalance)}</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Payable upon POD</p>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="flex border-b border-outline-variant px-6 bg-surface">
+          <button
+            onClick={() => setActiveTab('overview')}
+            className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors flex items-center gap-2 ${
+              activeTab === 'overview'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <Building2 className="h-4 w-4" />
+            Agency Overview & Tax
+          </button>
+          <button
+            onClick={() => setActiveTab('fleet')}
+            className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors flex items-center gap-2 ${
+              activeTab === 'fleet'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <Car className="h-4 w-4" />
+            Registered Fleet ({transporter.vehicle_numbers?.length || 0})
+          </button>
+          <button
+            onClick={() => setActiveTab('trips')}
+            className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors flex items-center gap-2 ${
+              activeTab === 'trips'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <FileText className="h-4 w-4" />
+            Lorry Trips History ({transporterTrips.length})
+          </button>
+        </div>
+
+        {/* Tab Body */}
+        <div className="p-6 overflow-y-auto flex-1 space-y-6">
+          {activeTab === 'overview' && (
+            <div className="space-y-6">
+              {/* Contact Information */}
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-3 flex items-center gap-1.5">
+                  <Phone className="h-4 w-4 text-primary" />
+                  Contact Information
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-background p-4 rounded-xl border border-outline-variant">
+                  <div>
+                    <span className="text-xs text-on-surface-variant">Primary Phone</span>
+                    <div className="flex items-center gap-2 mt-1">
+                      <a
+                        href={`tel:${transporter.phone}`}
+                        className="text-sm font-semibold text-primary hover:underline flex items-center gap-1"
+                      >
+                        {transporter.phone}
+                        <ArrowUpRight className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="text-xs text-on-surface-variant">Alternate Phone</span>
+                    <p className="text-sm font-semibold text-on-surface mt-1">
+                      {transporter.alt_phone || <span className="text-on-surface-variant/50 font-normal">Not Provided</span>}
+                    </p>
+                  </div>
+
+                  <div>
+                    <span className="text-xs text-on-surface-variant">Contact Person / Manager</span>
+                    <p className="text-sm font-semibold text-on-surface mt-1">
+                      {transporter.contact_person || <span className="text-on-surface-variant/50 font-normal">Not Specified</span>}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Business, Tax & Location */}
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-3 flex items-center gap-1.5">
+                  <MapPin className="h-4 w-4 text-primary" />
+                  Address & Tax Details
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="bg-background p-4 rounded-xl border border-outline-variant space-y-3">
+                    <div>
+                      <span className="text-xs text-on-surface-variant">Operating City</span>
+                      <p className="text-sm font-semibold text-on-surface mt-0.5">
+                        {transporter.city || '—'}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-on-surface-variant">Registered Terminal / Depot Address</span>
+                      <p className="text-sm text-on-surface mt-0.5 whitespace-pre-wrap">
+                        {transporter.address || <span className="text-on-surface-variant/50">No address recorded</span>}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="bg-background p-4 rounded-xl border border-outline-variant space-y-3">
+                    <div>
+                      <span className="text-xs text-on-surface-variant">GSTIN (Goods & Service Tax)</span>
+                      <div className="flex items-center justify-between mt-0.5">
+                        <span className="text-sm font-mono font-semibold text-on-surface">
+                          {transporter.gstin || '—'}
+                        </span>
+                        {transporter.gstin && (
+                          <button
+                            onClick={() => handleCopy(transporter.gstin!, 'GSTIN')}
+                            className="p-1 hover:bg-white rounded text-on-surface-variant hover:text-on-surface"
+                            title="Copy GSTIN"
+                          >
+                            {copiedField === 'GSTIN' ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-xs text-on-surface-variant">PAN (Permanent Account Number)</span>
+                      <div className="flex items-center justify-between mt-0.5">
+                        <span className="text-sm font-mono font-semibold text-on-surface">
+                          {transporter.pan || '—'}
+                        </span>
+                        {transporter.pan && (
+                          <button
+                            onClick={() => handleCopy(transporter.pan!, 'PAN')}
+                            className="p-1 hover:bg-white rounded text-on-surface-variant hover:text-on-surface"
+                            title="Copy PAN"
+                          >
+                            {copiedField === 'PAN' ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-xs text-on-surface-variant">Registration Date</span>
+                      <p className="text-xs text-on-surface-variant mt-0.5 flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5" />
+                        {new Date(transporter.created_at).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric'
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'fleet' && (
+            <div className="space-y-4">
+              {/* Quick Add Vehicle Form */}
+              <form onSubmit={handleAddVehicle} className="flex gap-2 p-3 bg-background rounded-xl border border-outline-variant">
+                <div className="relative flex-1">
+                  <Car className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-on-surface-variant" />
+                  <input
+                    type="text"
+                    value={newVehicle}
+                    onChange={e => setNewVehicle(e.target.value)}
+                    placeholder="Enter Registration Number (e.g. WB-25-E-1234)"
+                    className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-outline-variant rounded-lg font-mono uppercase focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary/90 flex items-center gap-1.5 shrink-0"
+                >
+                  <Plus className="h-4 w-4" /> Add Vehicle
+                </button>
+              </form>
+
+              {/* Vehicle Badges Grid */}
+              {(!transporter.vehicle_numbers || transporter.vehicle_numbers.length === 0) ? (
+                <div className="text-center py-12 bg-background rounded-xl border border-dashed border-outline-variant">
+                  <Car className="h-8 w-8 text-on-surface-variant/40 mx-auto mb-2" />
+                  <p className="text-sm font-semibold text-on-surface">No vehicles registered</p>
+                  <p className="text-xs text-on-surface-variant mt-0.5">
+                    Add truck registration numbers using the input above.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {transporter.vehicle_numbers.map(plate => (
+                    <div
+                      key={plate}
+                      className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-xl hover:border-blue-300 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="h-9 w-9 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
+                          <Car className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-mono font-bold text-slate-900 tracking-wide">{plate}</p>
+                          <p className="text-[11px] text-slate-500">Commercial Heavy Vehicle</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveVehicle(plate)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                        title="Remove vehicle from fleet"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'trips' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-on-surface-variant">
+                  Showing all trip freight consignments handled by {transporter.name}
+                </p>
+                <button
+                  onClick={() => navigate('/transport/freight')}
+                  className="text-xs text-primary font-semibold hover:underline flex items-center gap-1"
+                >
+                  Open Full Freight Register
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              {transporterTrips.length === 0 ? (
+                <div className="text-center py-12 bg-background rounded-xl border border-dashed border-outline-variant">
+                  <FileText className="h-8 w-8 text-on-surface-variant/40 mx-auto mb-2" />
+                  <p className="text-sm font-semibold text-on-surface">No freight trips recorded yet</p>
+                  <p className="text-xs text-on-surface-variant mt-0.5 mb-4">
+                    When you log trips for this transporter in the Freight Register, they will appear here.
+                  </p>
+                  <button
+                    onClick={() => navigate('/transport/freight')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary/90"
+                  >
+                    <Plus className="h-4 w-4" /> Log Consignment Trip
+                  </button>
+                </div>
+              ) : (
+                <div className="border border-outline-variant rounded-xl overflow-hidden shadow-xs">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead className="bg-background border-b border-outline-variant">
+                        <tr>
+                          <th className="text-left px-3.5 py-2.5 font-semibold text-on-surface-variant uppercase">Trip # & Date</th>
+                          <th className="text-left px-3.5 py-2.5 font-semibold text-on-surface-variant uppercase">Vehicle</th>
+                          <th className="text-left px-3.5 py-2.5 font-semibold text-on-surface-variant uppercase">Destination / Material</th>
+                          <th className="text-right px-3.5 py-2.5 font-semibold text-on-surface-variant uppercase">Freight (₹)</th>
+                          <th className="text-right px-3.5 py-2.5 font-semibold text-on-surface-variant uppercase">Advance / Bal</th>
+                          <th className="text-center px-3.5 py-2.5 font-semibold text-on-surface-variant uppercase">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-outline-variant">
+                        {transporterTrips.map(trip => (
+                          <tr key={trip.id} className="hover:bg-background/60 transition-colors">
+                            <td className="px-3.5 py-2.5">
+                              <span className="font-mono font-semibold text-primary">{trip.trip_number}</span>
+                              <p className="text-[11px] text-on-surface-variant">{trip.date}</p>
+                            </td>
+                            <td className="px-3.5 py-2.5">
+                              <span className="font-mono font-medium px-2 py-0.5 bg-blue-50 text-blue-700 rounded border border-blue-200">
+                                {trip.vehicle_number}
+                              </span>
+                              {trip.driver_name && (
+                                <p className="text-[11px] text-on-surface-variant mt-0.5">{trip.driver_name}</p>
+                              )}
+                            </td>
+                            <td className="px-3.5 py-2.5">
+                              <p className="font-medium text-on-surface line-clamp-1">{trip.destination}</p>
+                              <p className="text-[11px] text-on-surface-variant line-clamp-1">{trip.material_description}</p>
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right font-semibold text-on-surface">
+                              {formatCurrency(trip.total_freight)}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right">
+                              <p className="text-emerald-600 font-medium">Adv: {formatCurrency(trip.advance_paid)}</p>
+                              <p className="text-amber-600 font-semibold">Bal: {formatCurrency(trip.balance_payable)}</p>
+                            </td>
+                            <td className="px-3.5 py-2.5 text-center">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-slate-100 text-slate-700">
+                                {trip.status.replace('_', ' ')}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="p-4 bg-background border-t border-outline-variant flex justify-end">
+          <button
+            onClick={onClose}
+            className="px-5 py-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface border border-outline-variant rounded-lg hover:bg-surface transition-colors"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ─── Add / Edit Form Modal ───────────────────────────────────────────────────
 
 interface FormModalProps {
   initial?: Transporter | null
@@ -172,7 +648,7 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
                 onChange={e => setGstin(e.target.value)}
                 placeholder="19AABCM1234T1Z2"
                 maxLength={15}
-                className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
+                className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono uppercase"
               />
             </div>
 
@@ -184,7 +660,7 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
                 onChange={e => setPan(e.target.value)}
                 placeholder="AABCM1234T"
                 maxLength={10}
-                className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
+                className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono uppercase"
               />
             </div>
 
@@ -212,7 +688,7 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
                 onChange={e => setVehicleInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addVehicle() } }}
                 placeholder="e.g. WB-25-D-4521"
-                className="flex-1 px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
+                className="flex-1 px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono uppercase"
               />
               <button
                 type="button"
@@ -319,14 +795,22 @@ function DeleteDialog({ transporter, onCancel, onConfirm }: {
 
 export function TransportersPage() {
   const [transporters, setTransporters] = useState<Transporter[]>(loadTransporters)
+  const [trips] = useState<FreightTrip[]>(loadTrips)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
   const [showForm, setShowForm] = useState(false)
   const [editTarget, setEditTarget] = useState<Transporter | null>(null)
+  const [viewTarget, setViewTarget] = useState<Transporter | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Transporter | null>(null)
 
   // Persist on change
   useEffect(() => { saveTransporters(transporters) }, [transporters])
+
+  // Keep viewTarget in sync if transporters change
+  const currentViewTarget = useMemo(() => {
+    if (!viewTarget) return null
+    return transporters.find(t => t.id === viewTarget.id) || viewTarget
+  }, [transporters, viewTarget])
 
   // KPIs
   const totalVehicles = transporters.reduce((acc, t) => acc + (t.vehicle_numbers?.length ?? 0), 0)
@@ -364,6 +848,12 @@ export function TransportersPage() {
     setEditTarget(null)
   }
 
+  const handleUpdateVehicles = (transporterId: string, vehicles: string[]) => {
+    setTransporters(prev =>
+      prev.map(t => (t.id === transporterId ? { ...t, vehicle_numbers: vehicles } : t))
+    )
+  }
+
   const handleToggleActive = (t: Transporter) => {
     setTransporters(prev => prev.map(x => x.id === t.id ? { ...x, is_active: !x.is_active } : x))
     toast.success(t.is_active ? `${t.name} deactivated` : `${t.name} activated`)
@@ -372,6 +862,7 @@ export function TransportersPage() {
   const handleDelete = (t: Transporter) => {
     setTransporters(prev => prev.filter(x => x.id !== t.id))
     setDeleteTarget(null)
+    if (viewTarget?.id === t.id) setViewTarget(null)
     toast.success('Transporter removed')
   }
 
@@ -426,7 +917,7 @@ export function TransportersPage() {
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search by name, city, GSTIN, vehicle no…"
+            placeholder="Search by name, city, GSTIN, vehicle no, phone…"
             className="w-full pl-9 pr-4 py-2.5 text-sm bg-white border border-outline-variant rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary"
           />
         </div>
@@ -446,7 +937,7 @@ export function TransportersPage() {
       {/* Table */}
       {filtered.length === 0 ? (
         <EmptyState
-          icon={<Truck className="h-10 w-10 text-on-surface-variant/40" />}
+          icon={Truck}
           title="No transporters found"
           description={search ? 'Try a different search term.' : 'Add your first transporter to get started.'}
           action={
@@ -477,15 +968,21 @@ export function TransportersPage() {
               </thead>
               <tbody className="divide-y divide-outline-variant">
                 {filtered.map(t => (
-                  <tr key={t.id} className="hover:bg-background/60 transition-colors">
+                  <tr key={t.id} className="hover:bg-blue-50/40 transition-colors group">
                     {/* Name */}
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
-                          <Truck className="h-4 w-4 text-blue-600" />
+                      <div
+                        className="flex items-center gap-3 cursor-pointer"
+                        onClick={() => setViewTarget(t)}
+                      >
+                        <div className="h-9 w-9 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                          <Truck className="h-4 w-4 text-blue-600 group-hover:text-white transition-colors" />
                         </div>
                         <div>
-                          <p className="font-semibold text-on-surface">{t.name}</p>
+                          <p className="font-semibold text-on-surface hover:text-primary transition-colors flex items-center gap-1.5">
+                            {t.name}
+                            <ArrowUpRight className="h-3 w-3 text-on-surface-variant/40 group-hover:text-primary transition-colors" />
+                          </p>
                           {t.contact_person && (
                             <p className="text-xs text-on-surface-variant">{t.contact_person}</p>
                           )}
@@ -496,8 +993,10 @@ export function TransportersPage() {
                     {/* Contact */}
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5 text-on-surface-variant">
-                        <Phone className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-sm">{t.phone}</span>
+                        <Phone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        <a href={`tel:${t.phone}`} className="text-sm font-medium hover:text-primary transition-colors">
+                          {t.phone}
+                        </a>
                       </div>
                       {t.alt_phone && (
                         <p className="text-xs text-on-surface-variant ml-5">{t.alt_phone}</p>
@@ -508,7 +1007,7 @@ export function TransportersPage() {
                     <td className="px-4 py-3 hidden md:table-cell">
                       {t.city ? (
                         <div className="flex items-center gap-1.5 text-on-surface-variant">
-                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                           <span className="text-sm">{t.city}</span>
                         </div>
                       ) : (
@@ -539,7 +1038,10 @@ export function TransportersPage() {
                             </span>
                           ))}
                           {t.vehicle_numbers.length > 2 && (
-                            <span className="inline-block px-2 py-0.5 bg-gray-100 text-gray-500 text-xs rounded">
+                            <span
+                              onClick={() => setViewTarget(t)}
+                              className="inline-block px-2 py-0.5 bg-gray-100 text-gray-600 text-xs rounded font-medium cursor-pointer hover:bg-gray-200"
+                            >
                               +{t.vehicle_numbers.length - 2}
                             </span>
                           )}
@@ -560,6 +1062,14 @@ export function TransportersPage() {
                     {/* Actions */}
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
+                        {/* View Details */}
+                        <button
+                          onClick={() => setViewTarget(t)}
+                          title="View Transporter Details"
+                          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 hover:text-slate-900 transition-colors"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
                         {/* Edit */}
                         <button
                           onClick={() => { setEditTarget(t); setShowForm(true) }}
@@ -599,6 +1109,20 @@ export function TransportersPage() {
             </p>
           </div>
         </div>
+      )}
+
+      {/* Complete Transporter Detail View Modal */}
+      {currentViewTarget && (
+        <TransporterDetailModal
+          transporter={currentViewTarget}
+          trips={trips}
+          onClose={() => setViewTarget(null)}
+          onEdit={() => {
+            setEditTarget(currentViewTarget)
+            setShowForm(true)
+          }}
+          onUpdateVehicles={(vehicles) => handleUpdateVehicles(currentViewTarget.id, vehicles)}
+        />
       )}
 
       {/* Add / Edit Modal */}

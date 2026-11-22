@@ -21,6 +21,18 @@ import {
 
 const LS_KEY = 'dd_freight_register_trips'
 const LS_CHALLANS_KEY = 'dd_delivery_challans_list'
+const LS_TRANSPORTERS_KEY = 'dd_transporters_list'
+
+function loadStoredTransporters(): Transporter[] {
+  try {
+    const raw = localStorage.getItem(LS_TRANSPORTERS_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed
+    }
+  } catch {}
+  return SEED_TRANSPORTERS
+}
 
 function loadStoredChallans(): DeliveryChallanRecord[] {
   try {
@@ -765,9 +777,9 @@ function FreightTripFormModal({ existingTrip, existingTrips, onSave, onClose }: 
                 onChange={e => setTransporterName(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-outline-variant rounded-lg bg-surface focus:outline-hidden focus:ring-2 focus:ring-primary font-semibold"
               >
-                {SEED_TRANSPORTERS.map(t => (
+                {loadStoredTransporters().filter(t => t.is_active).map(t => (
                   <option key={t.id} value={t.name}>
-                    {t.name} ({t.city})
+                    {t.name} {t.city ? `(${t.city})` : ''}
                   </option>
                 ))}
                 <option value="Direct / Self Vehicle">Direct / Factory Vehicle</option>
