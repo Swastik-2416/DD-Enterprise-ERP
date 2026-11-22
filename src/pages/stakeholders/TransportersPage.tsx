@@ -4,12 +4,12 @@ import {
   Truck, Plus, Search, Edit3, Trash2, Building2,
   Phone, MapPin, X, CheckCircle2, XCircle, Car,
   Eye, ExternalLink, Copy, Check, FileText,
-  IndianRupee, Calendar
+  Calendar, ArrowUpRight
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { formatCurrency } from '@/lib/formatters'
+import { formatCurrency, formatDate } from '@/lib/formatters'
 import { SEED_TRANSPORTERS } from '@/types/transport.types'
 import type { Transporter, FreightTrip } from '@/types/transport.types'
 
@@ -68,18 +68,21 @@ function TransporterDetailModal({
   const [newVehicle, setNewVehicle] = useState('')
   const [copiedField, setCopiedField] = useState<string | null>(null)
 
-  // Filter trips for this transporter
+  // Filter trips for this transporter safely
   const transporterTrips = useMemo(() => {
+    if (!Array.isArray(trips) || !transporter) return []
+    const transName = (transporter.name || '').toLowerCase().trim()
     return trips.filter(
       t =>
-        t.transporter_id === transporter.id ||
-        t.transporter_name?.toLowerCase().trim() === transporter.name.toLowerCase().trim()
+        t &&
+        (t.transporter_id === transporter.id ||
+          (t.transporter_name && t.transporter_name.toLowerCase().trim() === transName))
     )
   }, [trips, transporter])
 
-  const totalBilled = transporterTrips.reduce((acc, t) => acc + (t.total_freight || 0), 0)
-  const totalAdvances = transporterTrips.reduce((acc, t) => acc + (t.advance_paid || 0), 0)
-  const totalBalance = transporterTrips.reduce((acc, t) => acc + (t.balance_payable || 0), 0)
+  const totalBilled = transporterTrips.reduce((acc, t) => acc + (Number(t?.total_freight) || 0), 0)
+  const totalAdvances = transporterTrips.reduce((acc, t) => acc + (Number(t?.advance_paid) || 0), 0)
+  const totalBalance = transporterTrips.reduce((acc, t) => acc + (Number(t?.balance_payable) || 0), 0)
 
   const handleCopy = (text: string, field: string) => {
     navigator.clipboard.writeText(text)
@@ -105,7 +108,7 @@ function TransporterDetailModal({
 
   const handleRemoveVehicle = (plate: string) => {
     const current = transporter.vehicle_numbers || []
-    const updated = current.filter(v => v !== plate)
+    const updated = current.filter((v: string) => v !== plate)
     onUpdateVehicles(updated)
     toast.success(`Removed vehicle ${plate}`)
   }
@@ -329,11 +332,7 @@ function TransporterDetailModal({
                       <span className="text-xs text-on-surface-variant">Registration Date</span>
                       <p className="text-xs text-on-surface-variant mt-0.5 flex items-center gap-1">
                         <Calendar className="h-3.5 w-3.5" />
-                        {new Date(transporter.created_at).toLocaleDateString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric'
-                        })}
+                        {transporter.created_at ? formatDate(transporter.created_at) : '—'}
                       </p>
                     </div>
                   </div>
@@ -375,7 +374,7 @@ function TransporterDetailModal({
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                  {transporter.vehicle_numbers.map(plate => (
+                  {transporter.vehicle_numbers.map((plate: string) => (
                     <div
                       key={plate}
                       className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-xl hover:border-blue-300 transition-colors"
@@ -475,7 +474,7 @@ function TransporterDetailModal({
                             </td>
                             <td className="px-3.5 py-2.5 text-center">
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-slate-100 text-slate-700">
-                                {trip.status.replace('_', ' ')}
+                                {(trip.status || 'in_transit').replace('_', ' ')}
                               </span>
                             </td>
                           </tr>
@@ -700,7 +699,7 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
             </div>
             {vehicles.length > 0 && (
               <div className="flex flex-wrap gap-2">
-                {vehicles.map(v => (
+                {vehicles.map((v: string) => (
                   <span key={v} className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 text-xs font-mono rounded-full border border-blue-200">
                     <Car className="h-3 w-3" />
                     {v}
@@ -721,7 +720,7 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
             </div>
             <button
               type="button"
-              onClick={() => setIsActive(p => !p)}
+              onClick={() => setIsActive((p: boolean) => !p)}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${isActive ? 'bg-green-500' : 'bg-gray-300'}`}
             >
               <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${isActive ? 'translate-x-6' : 'translate-x-1'}`} />
@@ -813,22 +812,24 @@ export function TransportersPage() {
   }, [transporters, viewTarget])
 
   // KPIs
-  const totalVehicles = transporters.reduce((acc, t) => acc + (t.vehicle_numbers?.length ?? 0), 0)
-  const activeCount = transporters.filter(t => t.is_active).length
+  const totalVehicles = transporters.reduce((acc, t) => acc + (Array.isArray(t?.vehicle_numbers) ? t.vehicle_numbers.length : 0), 0)
+  const activeCount = transporters.filter(t => !!t?.is_active).length
 
   // Filter
   const filtered = transporters.filter(t => {
+    if (!t) return false
     const q = search.toLowerCase()
-    const matchSearch =
-      t.name.toLowerCase().includes(q) ||
-      (t.city ?? '').toLowerCase().includes(q) ||
-      (t.gstin ?? '').toLowerCase().includes(q) ||
-      (t.pan ?? '').toLowerCase().includes(q) ||
-      t.phone.includes(q) ||
-      (t.contact_person ?? '').toLowerCase().includes(q) ||
-      (t.vehicle_numbers ?? []).some(v => v.toLowerCase().includes(q))
+    const nameMatch = (t.name || '').toLowerCase().includes(q)
+    const cityMatch = (t.city || '').toLowerCase().includes(q)
+    const gstinMatch = (t.gstin || '').toLowerCase().includes(q)
+    const panMatch = (t.pan || '').toLowerCase().includes(q)
+    const phoneMatch = (t.phone || '').includes(q)
+    const personMatch = (t.contact_person || '').toLowerCase().includes(q)
+    const vehicleMatch = Array.isArray(t.vehicle_numbers) && t.vehicle_numbers.some((v: string) => (v || '').toLowerCase().includes(q))
+    
+    const matchSearch = nameMatch || cityMatch || gstinMatch || panMatch || phoneMatch || personMatch || vehicleMatch
     if (!matchSearch) return false
-    if (statusFilter === 'active') return t.is_active
+    if (statusFilter === 'active') return !!t.is_active
     if (statusFilter === 'inactive') return !t.is_active
     return true
   })
@@ -887,22 +888,25 @@ export function TransportersPage() {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <KpiCard
-          label="Total Transporters"
-          value={transporters.length}
+          title="Total Transporters"
+          category="Directory"
+          numericValue={transporters.length}
           icon={Building2}
           color="blue"
           subtitle="Registered agencies"
         />
         <KpiCard
-          label="Active Transporters"
-          value={activeCount}
+          title="Active Transporters"
+          category="Fleet Operations"
+          numericValue={activeCount}
           icon={CheckCircle2}
           color="green"
           subtitle="Available for dispatch"
         />
         <KpiCard
-          label="Total Vehicles"
-          value={totalVehicles}
+          title="Total Vehicles"
+          category="Lorry Capacity"
+          numericValue={totalVehicles}
           icon={Truck}
           color="purple"
           subtitle="Fleet registered"
@@ -1032,7 +1036,7 @@ export function TransportersPage() {
                     <td className="px-4 py-3">
                       {t.vehicle_numbers?.length ? (
                         <div className="flex flex-wrap gap-1">
-                          {t.vehicle_numbers.slice(0, 2).map(v => (
+                          {t.vehicle_numbers.slice(0, 2).map((v: string) => (
                             <span key={v} className="inline-block px-2 py-0.5 bg-blue-50 text-blue-700 text-xs font-mono rounded border border-blue-200">
                               {v}
                             </span>
@@ -1121,7 +1125,7 @@ export function TransportersPage() {
             setEditTarget(currentViewTarget)
             setShowForm(true)
           }}
-          onUpdateVehicles={(vehicles) => handleUpdateVehicles(currentViewTarget.id, vehicles)}
+          onUpdateVehicles={(vehicles: string[]) => handleUpdateVehicles(currentViewTarget.id, vehicles)}
         />
       )}
 

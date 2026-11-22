@@ -24,7 +24,7 @@ import { QuotationsPage } from '@/pages/sales/QuotationsPage'
 import { SalesOrdersPage } from '@/pages/sales/SalesOrdersPage'
 import { FreightRegisterPage } from '@/pages/transport/FreightRegisterPage'
 import { TransporterPaymentsPage } from '@/pages/transport/TransporterPaymentsPage'
-import { PaymentsPage } from '@/pages/payments/PaymentsPage'
+import { CustomerReceiptsPage, VendorPaymentsPage } from '@/pages/payments/PaymentsPage'
 import { AttendancePage } from '@/pages/hr/AttendancePage'
 import { ProductionOrdersPage } from '@/pages/manufacturing/ProductionOrdersPage'
 import { ProductionReportPage } from '@/pages/reports/ProductionReportPage'
@@ -102,8 +102,8 @@ export default function App() {
           /> */}
 
           {/* Payments */}
-          <Route path="payments/inward" element={<PaymentsPage defaultType="inward" />} />
-          <Route path="payments/outward" element={<PaymentsPage defaultType="outward" />} />
+          <Route path="payments/inward" element={<CustomerReceiptsPage />} />
+          <Route path="payments/outward" element={<VendorPaymentsPage />} />
 
           {/* HR & Payroll */}
           <Route path="hr/attendance" element={<AttendancePage />} />

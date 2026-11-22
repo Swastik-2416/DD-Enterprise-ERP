@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
   ShoppingBag, Plus, Search, Eye, Filter,
-  Calendar, CheckCircle2, Clock, MapPin,
-  Printer, Trash2, Edit3, ArrowRight,
-  TrendingUp, FileText, Check, X, Building2, Package
+  Calendar, CheckCircle2, Clock,
+  Trash2, Edit3, ArrowRight,
+  TrendingUp, FileText, Check, X, Building2, Package, Truck
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { formatCurrency, formatDate, toInputDate } from '@/lib/formatters'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
+import { cn } from '@/lib/cn'
 import { QuotationPrintModal } from '@/components/quotations/QuotationPrintModal'
 import {
   type QuotationRecord,
@@ -560,6 +561,24 @@ function QuotationFormModal({
   const [projectName, setProjectName] = useState(existingQuote?.project_name || '')
   const [siteAddress, setSiteAddress] = useState(existingQuote?.site_address || '')
 
+  // Billing Details
+  const [billingName, setBillingName] = useState(existingQuote?.billing_name || existingQuote?.customer_name || '')
+  const [billingAddress, setBillingAddress] = useState(existingQuote?.billing_address || existingQuote?.site_address || '')
+  const [billingCity, setBillingCity] = useState(existingQuote?.billing_city || '')
+  const [billingState, setBillingState] = useState(existingQuote?.billing_state || 'West Bengal')
+  const [billingPincode, setBillingPincode] = useState(existingQuote?.billing_pincode || '')
+  const [billingGstin, setBillingGstin] = useState(existingQuote?.billing_gstin || existingQuote?.customer_gstin || '')
+
+  // Shipping Details
+  const [sameAsBilling, setSameAsBilling] = useState(existingQuote?.same_as_billing ?? true)
+  const [shippingName, setShippingName] = useState(existingQuote?.shipping_name || existingQuote?.project_name || existingQuote?.customer_name || '')
+  const [shippingAddress, setShippingAddress] = useState(existingQuote?.shipping_address || existingQuote?.site_address || '')
+  const [shippingCity, setShippingCity] = useState(existingQuote?.shipping_city || '')
+  const [shippingState, setShippingState] = useState(existingQuote?.shipping_state || 'West Bengal')
+  const [shippingPincode, setShippingPincode] = useState(existingQuote?.shipping_pincode || '')
+  const [shippingContactPerson, setShippingContactPerson] = useState(existingQuote?.shipping_contact_person || '')
+  const [shippingContactPhone, setShippingContactPhone] = useState(existingQuote?.shipping_contact_phone || '')
+
   const [date, setDate] = useState(existingQuote?.date || toInputDate(new Date()))
   const [validUntil, setValidUntil] = useState(
     existingQuote?.valid_until || toInputDate(new Date(Date.now() + 15 * 86400000))
@@ -586,7 +605,30 @@ function QuotationFormModal({
       setCustomerName(cust.name)
       setCustomerPhone(cust.phone || '')
       setCustomerGstin(cust.gstin || '')
+      setBillingName(cust.name)
+      setBillingAddress(cust.address || '')
+      setBillingCity(cust.city || '')
+      setBillingState(cust.state || 'West Bengal')
+      setBillingGstin(cust.gstin || '')
+
+      if (sameAsBilling) {
+        setShippingName(cust.name)
+        setShippingAddress(cust.address || '')
+        setShippingCity(cust.city || '')
+        setShippingState(cust.state || 'West Bengal')
+      }
       if (cust.address) setSiteAddress(`${cust.address}, ${cust.city} ${cust.state}`)
+    }
+  }
+
+  const handleToggleSameAsBilling = (checked: boolean) => {
+    setSameAsBilling(checked)
+    if (checked) {
+      setShippingName(billingName || customerName)
+      setShippingAddress(billingAddress)
+      setShippingCity(billingCity)
+      setShippingState(billingState)
+      setShippingPincode(billingPincode)
     }
   }
 
@@ -719,6 +761,12 @@ function QuotationFormModal({
 
     const quoteNumber = existingQuote?.quote_number || generateQuoteNumber(existingQuotes)
 
+    const finalBillingAddress = billingAddress.trim()
+    const finalShippingAddress = sameAsBilling ? finalBillingAddress : shippingAddress.trim()
+    const finalShippingCity = sameAsBilling ? billingCity.trim() : shippingCity.trim()
+    const finalShippingState = sameAsBilling ? billingState.trim() : shippingState.trim()
+    const finalSiteAddress = finalShippingAddress || siteAddress.trim() || finalBillingAddress
+
     const finalRecord: QuotationRecord = {
       id: existingQuote?.id || crypto.randomUUID(),
       quote_number: quoteNumber,
@@ -728,9 +776,28 @@ function QuotationFormModal({
       customer_name: customerName,
       customer_phone: customerPhone || undefined,
       customer_email: customerEmail || undefined,
-      customer_gstin: customerGstin || undefined,
+      customer_gstin: customerGstin || billingGstin || undefined,
       project_name: projectName || undefined,
-      site_address: siteAddress || undefined,
+
+      // Billing Details
+      billing_name: billingName.trim() || customerName,
+      billing_address: finalBillingAddress || undefined,
+      billing_city: billingCity.trim() || undefined,
+      billing_state: billingState.trim() || undefined,
+      billing_pincode: billingPincode.trim() || undefined,
+      billing_gstin: (billingGstin.trim() || customerGstin.trim() || undefined)?.toUpperCase(),
+
+      // Shipping Details
+      same_as_billing: sameAsBilling,
+      shipping_name: (sameAsBilling ? billingName.trim() || customerName : shippingName.trim()) || undefined,
+      shipping_address: finalShippingAddress || undefined,
+      shipping_city: finalShippingCity || undefined,
+      shipping_state: finalShippingState || undefined,
+      shipping_pincode: (sameAsBilling ? billingPincode.trim() : shippingPincode.trim()) || undefined,
+      shipping_contact_person: shippingContactPerson.trim() || undefined,
+      shipping_contact_phone: shippingContactPhone.trim() || undefined,
+
+      site_address: finalSiteAddress || undefined,
       freight_terms: freightTerms,
       unloading_terms: unloadingTerms,
       laying_terms: layingTerms,
@@ -872,17 +939,253 @@ function QuotationFormModal({
               />
             </div>
 
-            <div className="sm:col-span-3">
-              <label className="block text-xs font-semibold text-on-surface mb-1">
-                Delivery Site Location
+          </div>
+
+          {/* ─── Billing & Shipping Details Section ─── */}
+          <div className="bg-surface rounded-xl border border-outline-variant p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-2.5">
+              <div className="flex items-center gap-2">
+                <Building2 className="h-4 w-4 text-primary" />
+                <h4 className="text-xs font-bold uppercase tracking-wider text-on-surface">
+                  Billing &amp; Shipping Details
+                </h4>
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-primary select-none">
+                <input
+                  type="checkbox"
+                  checked={sameAsBilling}
+                  onChange={e => handleToggleSameAsBilling(e.target.checked)}
+                  className="rounded text-primary focus:ring-primary h-4 w-4 border-outline-variant"
+                />
+                <span>Shipping address is same as Billing address</span>
               </label>
-              <input
-                type="text"
-                value={siteAddress}
-                onChange={e => setSiteAddress(e.target.value)}
-                placeholder="Site address or unloading destination"
-                className="w-full px-3 py-2 text-sm border border-outline-variant rounded-lg bg-surface"
-              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Bill To Column */}
+              <div className="p-3.5 bg-surface-container/20 rounded-xl border border-outline-variant space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-outline flex items-center gap-1.5">
+                    <FileText className="h-3.5 w-3.5 text-primary" />
+                    Bill To (Billing Address)
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-on-surface mb-1">
+                    Billing Client / Company Name
+                  </label>
+                  <input
+                    type="text"
+                    value={billingName}
+                    onChange={e => {
+                      setBillingName(e.target.value)
+                      if (sameAsBilling) setShippingName(e.target.value)
+                    }}
+                    placeholder="Client legal entity / name"
+                    className="w-full px-2.5 py-1.5 text-xs border border-outline-variant rounded-lg bg-surface font-medium"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-on-surface mb-1">
+                    Billing Address (Street / Office / Premises)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={billingAddress}
+                    onChange={e => {
+                      setBillingAddress(e.target.value)
+                      if (sameAsBilling) setShippingAddress(e.target.value)
+                    }}
+                    placeholder="Registered office or commercial billing address"
+                    className="w-full px-2.5 py-1.5 text-xs border border-outline-variant rounded-lg bg-surface resize-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-outline mb-1">City</label>
+                    <input
+                      type="text"
+                      value={billingCity}
+                      onChange={e => {
+                        setBillingCity(e.target.value)
+                        if (sameAsBilling) setShippingCity(e.target.value)
+                      }}
+                      placeholder="e.g. Kolkata"
+                      className="w-full px-2 py-1 text-xs border border-outline-variant rounded-md bg-surface"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-outline mb-1">State</label>
+                    <input
+                      type="text"
+                      value={billingState}
+                      onChange={e => {
+                        setBillingState(e.target.value)
+                        if (sameAsBilling) setShippingState(e.target.value)
+                      }}
+                      placeholder="West Bengal"
+                      className="w-full px-2 py-1 text-xs border border-outline-variant rounded-md bg-surface"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-outline mb-1">PIN Code</label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={billingPincode}
+                      onChange={e => {
+                        setBillingPincode(e.target.value)
+                        if (sameAsBilling) setShippingPincode(e.target.value)
+                      }}
+                      placeholder="700001"
+                      className="w-full px-2 py-1 text-xs font-mono border border-outline-variant rounded-md bg-surface"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-semibold text-outline mb-1">
+                    Billing GSTIN
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={billingGstin}
+                    onChange={e => {
+                      const v = e.target.value.toUpperCase()
+                      setBillingGstin(v)
+                      setCustomerGstin(v)
+                    }}
+                    placeholder="15-digit GSTIN"
+                    className="w-full px-2.5 py-1 text-xs font-mono uppercase border border-outline-variant rounded-md bg-surface"
+                  />
+                </div>
+              </div>
+
+              {/* Ship To Column */}
+              <div className="p-3.5 bg-surface-container/20 rounded-xl border border-outline-variant space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-outline flex items-center gap-1.5">
+                    <Truck className="h-3.5 w-3.5 text-emerald-600" />
+                    Ship To (Delivery Site / Destination)
+                  </span>
+                  {sameAsBilling && (
+                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                      Mirrored from Billing
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-on-surface mb-1">
+                    Consignee / Site Delivery Name
+                  </label>
+                  <input
+                    type="text"
+                    value={sameAsBilling ? billingName : shippingName}
+                    disabled={sameAsBilling}
+                    onChange={e => setShippingName(e.target.value)}
+                    placeholder="e.g. Metro Highway Project Site Office"
+                    className={cn(
+                      "w-full px-2.5 py-1.5 text-xs border border-outline-variant rounded-lg font-medium",
+                      sameAsBilling ? "bg-surface-variant/40 text-outline cursor-not-allowed" : "bg-surface"
+                    )}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-on-surface mb-1">
+                    Delivery Site Address (Street / Landmark / Unloading Location)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={sameAsBilling ? billingAddress : shippingAddress}
+                    disabled={sameAsBilling}
+                    onChange={e => setShippingAddress(e.target.value)}
+                    placeholder="Exact site address, flyover pier#, or unloading landmark"
+                    className={cn(
+                      "w-full px-2.5 py-1.5 text-xs border border-outline-variant rounded-lg resize-none",
+                      sameAsBilling ? "bg-surface-variant/40 text-outline cursor-not-allowed" : "bg-surface"
+                    )}
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-outline mb-1">Site City</label>
+                    <input
+                      type="text"
+                      value={sameAsBilling ? billingCity : shippingCity}
+                      disabled={sameAsBilling}
+                      onChange={e => setShippingCity(e.target.value)}
+                      placeholder="e.g. Kalyani"
+                      className={cn(
+                        "w-full px-2 py-1 text-xs border border-outline-variant rounded-md",
+                        sameAsBilling ? "bg-surface-variant/40 text-outline cursor-not-allowed" : "bg-surface"
+                      )}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-outline mb-1">Site State</label>
+                    <input
+                      type="text"
+                      value={sameAsBilling ? billingState : shippingState}
+                      disabled={sameAsBilling}
+                      onChange={e => setShippingState(e.target.value)}
+                      placeholder="West Bengal"
+                      className={cn(
+                        "w-full px-2 py-1 text-xs border border-outline-variant rounded-md",
+                        sameAsBilling ? "bg-surface-variant/40 text-outline cursor-not-allowed" : "bg-surface"
+                      )}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-outline mb-1">Site PIN</label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={sameAsBilling ? billingPincode : shippingPincode}
+                      disabled={sameAsBilling}
+                      onChange={e => setShippingPincode(e.target.value)}
+                      placeholder="741235"
+                      className={cn(
+                        "w-full px-2 py-1 text-xs font-mono border border-outline-variant rounded-md",
+                        sameAsBilling ? "bg-surface-variant/40 text-outline cursor-not-allowed" : "bg-surface"
+                      )}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-outline mb-1">
+                      Site In-Charge / Contact Person
+                    </label>
+                    <input
+                      type="text"
+                      value={shippingContactPerson}
+                      onChange={e => setShippingContactPerson(e.target.value)}
+                      placeholder="e.g. Er. Subhash Ghosh"
+                      className="w-full px-2.5 py-1 text-xs border border-outline-variant rounded-md bg-surface"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-outline mb-1">
+                      Site Mobile / Phone
+                    </label>
+                    <input
+                      type="tel"
+                      value={shippingContactPhone}
+                      onChange={e => setShippingContactPhone(e.target.value)}
+                      placeholder="e.g. 9830012345"
+                      className="w-full px-2.5 py-1 text-xs border border-outline-variant rounded-md bg-surface"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 

@@ -181,7 +181,7 @@ const SEED_PRODUCTION_ORDERS: ProductionOrderWithDetails[] = [
     notes: 'Precast Kerb Stone 300x150x100mm casting in gang moulds on vibration table.',
     machine_used: 'Vibration Table & Manual Mould Gang',
     mould_used: 'Kerb Stone 300mm Gang Mould',
-    shift: 'General Shift (8 AM - 5 PM)',
+    shift: 'General Shift (9 AM - 6 PM)',
     created_by: 'u1',
     approved_by: 'u1',
     created_at: new Date(Date.now() - 1 * 86400000).toISOString(),

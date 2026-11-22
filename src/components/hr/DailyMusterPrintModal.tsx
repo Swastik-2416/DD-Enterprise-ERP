@@ -174,7 +174,7 @@ export function DailyMusterPrintModal({
                     <td className="border-r border-black p-1.5 text-center font-mono">{idx + 1}</td>
                     <td className="border-r border-black p-1.5">
                       <span className="font-bold text-black">{r.worker_name}</span>
-                      <span className="text-[10px] text-slate-600 block">{r.department}</span>
+                      <span className="text-[10px] text-slate-600 block">{r.labour_type ? r.labour_type.toUpperCase().replace('_', ' ') : r.department || ''}</span>
                     </td>
                     <td className="border-r border-black p-1.5 text-center">
                       <span className={`inline-block font-black text-[11px] px-1.5 py-0.5 uppercase ${

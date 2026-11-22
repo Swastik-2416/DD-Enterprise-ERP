@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { Printer, Copy, Check, X, Maximize2, Minimize2 } from 'lucide-react'
-import { formatDate, amountInWords, formatCurrency } from '@/lib/formatters'
+import { formatDate, amountInWords } from '@/lib/formatters'
 import { useCompany } from '@/contexts/CompanyContext'
 import type { QuotationRecord } from '@/types/sales.types'
 
@@ -219,41 +219,57 @@ export function QuotationPrintModal({ quotation, onClose }: QuotationPrintModalP
                 </div>
               </div>
 
-              {/* 3. Client & Project Details */}
+              {/* 3. Billing & Shipping / Project Details */}
               <div className="grid grid-cols-12 border-b border-black shrink-0">
-                <div className="col-span-7 p-2.5 border-r border-black">
-                  <span className="text-[8.5px] text-black/70 block uppercase font-bold tracking-wider mb-0.5">
-                    CLIENT / PROSPECTIVE BUYER:
+                {/* Bill To */}
+                <div className="col-span-6 p-2 border-r border-black">
+                  <span className="text-[8px] text-black/70 block uppercase font-black tracking-wider mb-0.5">
+                    BILL TO (BUYER DETAILS):
                   </span>
-                  <div className="text-xs font-black tracking-wide uppercase text-black">
-                    {quotation.customer_name}
+                  <div className="text-[11px] font-black tracking-wide uppercase text-black leading-tight">
+                    {quotation.billing_name || quotation.customer_name}
                   </div>
-                  <div className="text-[9px] text-black leading-tight mt-0.5">
-                    {quotation.site_address || 'Site Delivery Location as requested'}
+                  <div className="text-[8.5px] text-black leading-tight mt-0.5">
+                    {quotation.billing_address || quotation.site_address || 'Address on record'}
+                    {quotation.billing_city && `, ${quotation.billing_city}`}
+                    {quotation.billing_state && `, ${quotation.billing_state}`}
+                    {quotation.billing_pincode && ` - ${quotation.billing_pincode}`}
                   </div>
-                  <div className="font-bold text-[9px] text-black mt-1">
-                    GSTIN : <span className="font-mono">{quotation.customer_gstin || 'UNREGISTERED / INDIVIDUAL'}</span>
+                  <div className="font-bold text-[8.5px] text-black mt-1">
+                    GSTIN : <span className="font-mono">{quotation.billing_gstin || quotation.customer_gstin || 'UNREGISTERED / INDIVIDUAL'}</span>
                   </div>
                   {quotation.customer_phone && (
-                    <div className="text-[8.5px] text-black mt-0.5">
-                      Contact: {quotation.customer_phone} {quotation.customer_email && `· ${quotation.customer_email}`}
+                    <div className="text-[8px] text-black mt-0.5">
+                      Phone: {quotation.customer_phone} {quotation.customer_email && `· ${quotation.customer_email}`}
                     </div>
                   )}
                 </div>
 
-                <div className="col-span-5 p-2.5 flex flex-col justify-between">
+                {/* Ship To / Project Destination */}
+                <div className="col-span-6 p-2 flex flex-col justify-between">
                   <div>
-                    <span className="text-[8.5px] text-black/70 block uppercase font-bold tracking-wider mb-0.5">
-                      PROJECT / SITE REFERENCE:
+                    <span className="text-[8px] text-black/70 block uppercase font-black tracking-wider mb-0.5">
+                      SHIP TO (SITE DELIVERY / CONSIGNEE):
                     </span>
-                    <strong className="text-[10px] uppercase block font-black">
-                      {quotation.project_name || 'General Construction Paving'}
-                    </strong>
-                    <div className="text-[8.5px] text-black mt-1">
+                    <div className="text-[10px] font-black uppercase text-black leading-tight">
+                      {quotation.shipping_name || quotation.project_name || quotation.customer_name}
+                    </div>
+                    <div className="text-[8.5px] text-black leading-tight mt-0.5">
+                      {quotation.shipping_address || quotation.site_address || quotation.billing_address || 'Site Delivery Location as requested'}
+                      {quotation.shipping_city && `, ${quotation.shipping_city}`}
+                      {quotation.shipping_state && `, ${quotation.shipping_state}`}
+                      {quotation.shipping_pincode && ` - ${quotation.shipping_pincode}`}
+                    </div>
+                    {(quotation.shipping_contact_person || quotation.shipping_contact_phone) && (
+                      <div className="text-[8px] text-black mt-0.5 font-semibold">
+                        Site In-Charge: {quotation.shipping_contact_person || 'Supervisor'} {quotation.shipping_contact_phone && `(${quotation.shipping_contact_phone})`}
+                      </div>
+                    )}
+                    <div className="text-[8px] text-black mt-0.5">
                       Payment Terms: <span className="font-semibold">{quotation.payment_terms}</span>
                     </div>
                   </div>
-                  <div className="text-[8px] text-black/70 border-t border-black/40 pt-1 mt-1">
+                  <div className="text-[7.5px] text-black/70 border-t border-black/30 pt-0.5 mt-1">
                     <span className="font-semibold">Plant Dispatch: </span>Beside NH-34, Amdanga Factory
                   </div>
                 </div>

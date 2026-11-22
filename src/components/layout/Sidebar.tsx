@@ -4,7 +4,8 @@ import {
   LayoutDashboard, Package, ShoppingCart, Factory, ShoppingBag,
   CreditCard, Users, UserCheck, TrendingUp, Truck, BarChart3,
   ChevronRight, Building2, Settings, X, Clock,
-  ShieldCheck, RotateCcw, Search, PanelLeftClose, PanelLeftOpen
+  ShieldCheck, RotateCcw, Search, PanelLeftClose, PanelLeftOpen,
+  ArrowDownLeft, ArrowUpRight
 } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { useCompany } from '@/contexts/CompanyContext'
@@ -72,8 +73,8 @@ const NAV_SECTIONS: NavSection[] = [
       },
       {
         label: 'Payments', icon: CreditCard, children: [
-          { label: 'Customer Receipts', icon: CreditCard, path: '/payments/inward' },
-          { label: 'Vendor Payments', icon: CreditCard, path: '/payments/outward' },
+          { label: 'Customer Receipts', icon: ArrowDownLeft, path: '/payments/inward' },
+          { label: 'Vendor Payments', icon: ArrowUpRight, path: '/payments/outward' },
         ]
       },
       {
@@ -130,6 +131,7 @@ function NavGroup({ item, depth = 0, collapsed }: { item: NavItem; depth?: numbe
     c.path ? location.pathname === c.path || (c.path !== '/' && location.pathname.startsWith(c.path)) : false
   )
   const [open, setOpen] = useState(hasActiveChild ?? false)
+  const contentRef = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
     if (hasActiveChild) setOpen(true)
@@ -205,8 +207,6 @@ function NavGroup({ item, depth = 0, collapsed }: { item: NavItem; depth?: numbe
       </NavLink>
     )
   }
-
-  const contentRef = React.useRef<HTMLDivElement>(null)
 
   if (collapsed) {
     return (

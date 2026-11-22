@@ -26,6 +26,26 @@ export interface QuotationRecord {
   customer_email?: string
   customer_gstin?: string
   project_name?: string
+
+  // Billing Details (Bill To)
+  billing_name?: string
+  billing_address?: string
+  billing_city?: string
+  billing_state?: string
+  billing_pincode?: string
+  billing_gstin?: string
+
+  // Shipping Details (Ship To / Site Delivery)
+  same_as_billing?: boolean
+  shipping_name?: string
+  shipping_address?: string
+  shipping_city?: string
+  shipping_state?: string
+  shipping_pincode?: string
+  shipping_gstin?: string
+  shipping_contact_person?: string
+  shipping_contact_phone?: string
+
   site_address?: string
   freight_terms: 'Extra at actuals' | 'Included in rate' | 'Ex-factory / Buyer scope'
   unloading_terms: 'At Customer scope' | 'Included by Supplier'

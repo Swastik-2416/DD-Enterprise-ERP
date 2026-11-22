@@ -113,6 +113,7 @@ export interface Supplier {
   id: string
   company_id: string
   name: string
+  vendor_type?: 'registered' | 'unregistered'
   gstin: string | null
   address: string
   city: string
@@ -123,6 +124,9 @@ export interface Supplier {
   bank_name: string | null
   bank_account: string | null
   bank_ifsc: string | null
+  custom_note_1?: string | null
+  custom_note_2?: string | null
+  notes?: string | null
   is_active: boolean
   created_at: string
 }
@@ -133,6 +137,7 @@ export interface Customer {
   id: string
   company_id: string
   name: string
+  customer_type?: 'registered' | 'unregistered'
   gstin: string | null
   address: string
   city: string
@@ -141,6 +146,9 @@ export interface Customer {
   email: string | null
   contact_person: string | null
   credit_limit: number
+  custom_note_1?: string | null
+  custom_note_2?: string | null
+  notes?: string | null
   is_active: boolean
   created_at: string
 }
