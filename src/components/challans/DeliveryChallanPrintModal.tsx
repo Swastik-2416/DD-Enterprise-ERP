@@ -39,7 +39,6 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
       ]
   const isMultiVehicle = challan.dispatch_mode === 'multi_vehicle' || vehicles.length > 1
   const totalQty = useMemo(() => lines.reduce((s, l) => s + (Number(l.dispatch_qty) || 0), 0), [lines])
-  const totalWeight = useMemo(() => lines.reduce((s, l) => s + (Number(l.weight_mt) || 0), 0), [lines])
   const totalTaxable = useMemo(() => lines.reduce((s, l) => s + (Number(l.taxable_amount) || 0), 0), [lines])
 
   const challanTypeLabel = useMemo(() => {
@@ -340,7 +339,6 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                       <th className="py-1 px-1 border-r border-black text-center w-12">Unit</th>
                       <th className="py-1 px-1.5 border-r border-black text-right w-16">Rate (₹)</th>
                       <th className="py-1 px-2 border-r border-black text-right w-20">Taxable (₹)</th>
-                      <th className="py-1 px-1.5 border-r border-black text-right w-16">Weight (MT)</th>
                       <th className="py-1 px-2 text-left">Remarks / Grade</th>
                     </tr>
                   </thead>
@@ -369,9 +367,6 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                         <td className="py-1 px-2 border-r border-black text-right font-mono font-semibold text-[8.5px]">
                           {line.taxable_amount ? `₹${line.taxable_amount.toLocaleString('en-IN')}` : '—'}
                         </td>
-                        <td className="py-1 px-1.5 border-r border-black text-right font-mono">
-                          {line.weight_mt ? `${line.weight_mt} MT` : '—'}
-                        </td>
                         <td className="py-1 px-2 text-[8px] text-black/80">
                           {line.remarks || 'Standard BIS M-35/M-40 grade'}
                         </td>
@@ -390,9 +385,6 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                       <td className="border-r border-black"></td>
                       <td className="py-1.5 px-2 text-right font-mono font-black text-[9.5px] border-r border-black">
                         {totalTaxable > 0 ? `₹${totalTaxable.toLocaleString('en-IN')}` : '—'}
-                      </td>
-                      <td className="py-1.5 px-1.5 text-right font-mono font-bold border-r border-black">
-                        {totalWeight > 0 ? `${totalWeight.toFixed(2)} MT` : '—'}
                       </td>
                       <td className="py-1.5 px-2 text-[8px] uppercase font-bold text-slate-700">
                         Total {lines.length} Line Items
@@ -420,7 +412,6 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                           <th className="py-1 px-1 border-r border-black text-center w-16">LR / GR No.</th>
                           <th className="py-1 px-1 border-r border-black text-center w-24">E-Way Bill No.</th>
                           <th className="py-1 px-1.5 border-r border-black text-right w-16">Load Qty</th>
-                          <th className="py-1 px-1.5 border-r border-black text-right w-16">Weight (MT)</th>
                           <th className="py-1 px-1.5 text-left">Vehicle Remarks</th>
                         </tr>
                       </thead>
@@ -434,7 +425,6 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                             <td className="py-1 px-1 border-r border-black font-mono text-center">{v.lr_number || '—'}</td>
                             <td className="py-1 px-1 border-r border-black font-mono text-center">{v.eway_bill_number || '—'}</td>
                             <td className="py-1 px-1.5 border-r border-black text-right font-mono font-bold">{v.allocated_qty || '—'}</td>
-                            <td className="py-1 px-1.5 border-r border-black text-right font-mono">{v.allocated_weight_mt ? `${v.allocated_weight_mt} MT` : '—'}</td>
                             <td className="py-1 px-1.5 text-black/80 truncate max-w-[120px]">{v.remarks || 'Standard load'}</td>
                           </tr>
                         ))}
@@ -465,35 +455,31 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                 </div>
 
                 <div className="col-span-6 p-2 grid grid-cols-2 gap-2 text-center text-[8px]">
-                  {/* Driver Acknowledgement */}
+                  {/* Customer Acceptance of Goods */}
                   <div className="border border-black/40 rounded p-1.5 flex flex-col justify-between">
-                    <span className="text-[7.5px] uppercase font-semibold text-black/70">Driver Sign &amp; Date:</span>
+                    <span className="text-[7.5px] uppercase font-semibold text-black/70">Customer Acceptance of Goods:</span>
                     <div className="pt-10 border-t border-black/30">
-                      <p className="font-semibold text-black uppercase">Received for Transit</p>
-                      <p className="text-[7px] text-black/60">({challan.driver_name || 'Driver'})</p>
+                      <p className="font-semibold text-black uppercase">Received in Good Condition</p>
+                      <p className="text-[7px] text-black/60">(Customer Sign, Date &amp; Stamp)</p>
                     </div>
                   </div>
 
-                  {/* Consignee Seal & Stamp */}
+                  {/* Authorized Signatory for DD Enterprise */}
                   <div className="border border-black/40 rounded p-1.5 flex flex-col justify-between">
-                    <span className="text-[7.5px] uppercase font-semibold text-black/70">Consignee Sign &amp; Rubber Stamp:</span>
+                    <span className="text-[7.5px] uppercase font-semibold text-black/70">For {company.name}:</span>
                     <div className="pt-10 border-t border-black/30">
-                      <p className="font-semibold text-black uppercase">Goods Received at Site</p>
-                      <p className="text-[7px] text-black/60">(Date &amp; Receiver Signature)</p>
+                      <p className="font-semibold text-black uppercase">Authorised Signatory</p>
+                      <p className="text-[7px] text-black/60">(For {company.name})</p>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Bottom Signatory Bar */}
+              {/* Bottom Bar */}
               <div className="p-2 border-t border-black bg-slate-50 flex justify-between items-center text-[8.5px]">
                 <div>
                   <span className="font-semibold">Registered Office &amp; Plant: </span>
                   <span>{company.address}, {company.city} (PIN: {company.pincode})</span>
-                </div>
-                <div className="text-right">
-                  <span className="font-bold uppercase tracking-wider">For {company.name}</span>
-                  <span className="ml-4 font-semibold text-black/70">AUTHORISED DISPATCH SIGNATORY</span>
                 </div>
               </div>
             </div>

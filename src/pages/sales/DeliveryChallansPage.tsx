@@ -533,8 +533,6 @@ export function DeliveryChallansPage() {
                         </div>
                         <div className="text-[11px] text-outline mt-0.5 flex items-center gap-2">
                           <span>{challan.lines.length} products</span>
-                          <span>•</span>
-                          <span>{challan.total_weight_mt ? `${challan.total_weight_mt} MT` : 'Standard Load'}</span>
                           {challan.total_taxable_value ? (
                             <>
                               <span>•</span>
@@ -1773,7 +1771,6 @@ function DeliveryChallanFormModal({
                           <th className="py-2.5 px-2 w-28">LR / GR No.</th>
                           <th className="py-2.5 px-2 w-32">E-Way Bill (Part-B)</th>
                           <th className="py-2.5 px-2 w-24 text-right">Allocated Qty</th>
-                          <th className="py-2.5 px-2 w-20 text-right">Weight (MT)</th>
                           <th className="py-2.5 px-2">Vehicle Notes</th>
                           <th className="py-2.5 px-2 w-10 text-center"></th>
                         </tr>
@@ -1858,19 +1855,6 @@ function DeliveryChallanFormModal({
                               />
                             </td>
 
-                            {/* Weight */}
-                            <td className="py-2.5 px-2 text-right">
-                              <input
-                                type="number"
-                                step="0.1"
-                                min="0"
-                                placeholder="MT"
-                                value={v.allocated_weight_mt || ''}
-                                onChange={e => updateVehicle(v.id, 'allocated_weight_mt', Number(e.target.value))}
-                                className="w-full px-2 py-1.5 text-xs font-mono text-right border border-outline-variant rounded-md bg-surface"
-                              />
-                            </td>
-
                             {/* Remarks */}
                             <td className="py-2.5 px-2">
                               <input
@@ -1937,7 +1921,6 @@ function DeliveryChallanFormModal({
                       <th className="py-2.5 px-2 w-16 text-center">Unit</th>
                       <th className="py-2.5 px-2 w-20 text-right">Rate (₹)</th>
                       <th className="py-2.5 px-2 w-24 text-right">Taxable (₹)</th>
-                      <th className="py-2.5 px-2 w-20 text-right">Weight (MT)</th>
                       <th className="py-2.5 px-3">Remarks / Grade</th>
                       <th className="py-2.5 px-2 w-10 text-center"></th>
                     </tr>
@@ -2018,19 +2001,6 @@ function DeliveryChallanFormModal({
                           ₹{((line.dispatch_qty || 0) * (line.unit_rate || 0)).toLocaleString('en-IN')}
                         </td>
 
-                        {/* Weight MT */}
-                        <td className="py-2.5 px-2 text-right">
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            placeholder="0.0"
-                            value={line.weight_mt || ''}
-                            onChange={e => updateLine(line.id, 'weight_mt', Number(e.target.value))}
-                            className="w-full px-2 py-1.5 text-xs font-mono text-right border border-outline-variant rounded-md bg-surface"
-                          />
-                        </td>
-
                         {/* Remarks */}
                         <td className="py-2.5 px-3">
                           <input
@@ -2079,10 +2049,6 @@ function DeliveryChallanFormModal({
               <div className="flex justify-between text-outline">
                 <span>Total Items Dispatched:</span>
                 <span className="font-semibold text-on-surface">{lines.length} Line items</span>
-              </div>
-              <div className="flex justify-between text-outline">
-                <span>Total Consignment Weight:</span>
-                <span className="font-mono font-bold text-on-surface">{totalWeight.toFixed(2)} Metric Tons</span>
               </div>
               <div className="flex justify-between text-outline">
                 <span>Estimated Taxable Value:</span>
