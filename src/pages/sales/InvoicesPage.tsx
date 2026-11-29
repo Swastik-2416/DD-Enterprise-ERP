@@ -139,7 +139,10 @@ export function InvoicesPage() {
     selectedInvoice?.id || null
   )
 
-  const filtered = invoices.filter(inv => {
+  // Regular sales/tax invoices only (Proforma invoices are now handled in dedicated section)
+  const taxInvoices = invoices.filter(inv => inv.type !== 'proforma')
+
+  const filtered = taxInvoices.filter(inv => {
     const q = search.toLowerCase()
     const matchSearch =
       inv.invoice_number.toLowerCase().includes(q) ||
@@ -150,11 +153,11 @@ export function InvoicesPage() {
     return matchSearch && matchType && matchStatus
   })
 
-  // Aggregates
-  const totalSales = invoices.reduce((s, i) => s + (Number(i.total_amount) || 0), 0)
-  const totalCollected = invoices.reduce((s, i) => s + (Number(i.paid_amount) || 0), 0)
+  // Aggregates for genuine tax invoices
+  const totalSales = taxInvoices.reduce((s, i) => s + (Number(i.total_amount) || 0), 0)
+  const totalCollected = taxInvoices.reduce((s, i) => s + (Number(i.paid_amount) || 0), 0)
   const totalOutstanding = Math.max(0, totalSales - totalCollected)
-  const totalOutputGst = invoices.reduce(
+  const totalOutputGst = taxInvoices.reduce(
     (s, i) => s + (Number(i.cgst_amount) || 0) + (Number(i.sgst_amount) || 0),
     0
   )
@@ -429,10 +432,9 @@ export function InvoicesPage() {
             aria-label="Filter sales invoices by type"
             className="px-3 py-2 border border-outline-variant rounded-lg text-sm bg-surface focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary"
           >
-            <option value="all">All Types</option>
+            <option value="all">All Tax Bills</option>
             <option value="gst">GST Tax Invoice</option>
-            <option value="non_gst">Non-GST Bill</option>
-            <option value="proforma">Proforma Invoice</option>
+            <option value="non_gst">Non-GST Bill of Supply</option>
           </select>
 
           <select
@@ -441,7 +443,7 @@ export function InvoicesPage() {
             aria-label="Filter sales invoices by status"
             className="px-3 py-2 border border-outline-variant rounded-lg text-sm bg-surface focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary"
           >
-            <option value="all">All Statuses ({invoices.length})</option>
+            <option value="all">All Statuses ({taxInvoices.length})</option>
             <option value="draft">Draft</option>
             <option value="submitted">Submitted</option>
             <option value="approved">Approved</option>
@@ -877,8 +879,7 @@ function CreateSalesInvoiceModal({
                 className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary"
               >
                 <option value="gst">GST Tax Invoice (18%)</option>
-                <option value="non_gst">Non-GST Bill (0%)</option>
-                <option value="proforma">Proforma Quotation</option>
+                <option value="non_gst">Non-GST Bill of Supply (0%)</option>
               </select>
             </div>
 

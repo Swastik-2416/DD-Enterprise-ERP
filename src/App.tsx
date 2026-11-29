@@ -19,6 +19,7 @@ import { PurchaseInvoicesPage } from '@/pages/procurement/PurchaseInvoicesPage'
 import { GoodsReceiptsPage } from '@/pages/procurement/GoodsReceiptsPage'
 import { PurchaseReturnsPage } from '@/pages/procurement/PurchaseReturnsPage'
 import { InvoicesPage } from '@/pages/sales/InvoicesPage'
+import { ProformaInvoicesPage } from '@/pages/sales/ProformaInvoicesPage'
 import { DeliveryChallansPage } from '@/pages/sales/DeliveryChallansPage'
 import { QuotationsPage } from '@/pages/sales/QuotationsPage'
 import { SalesOrdersPage } from '@/pages/sales/SalesOrdersPage'
@@ -94,6 +95,8 @@ export default function App() {
           {/* Sales */}
           <Route path="sales/quotations" element={<QuotationsPage />} />
           <Route path="sales/orders" element={<SalesOrdersPage />} />
+          <Route path="sales/proforma" element={<ProformaInvoicesPage />} />
+          <Route path="sales/proforma-invoices" element={<ProformaInvoicesPage />} />
           <Route path="sales/invoices" element={<InvoicesPage />} />
           <Route path="sales/delivery-challans" element={<DeliveryChallansPage />} />
           {/* <Route

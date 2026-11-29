@@ -117,9 +117,9 @@ export function DDInvoicePrintModal({
   const handleWhatsApp = () => {
     const customerPhone = invoice.customer?.phone?.replace(/\D/g, '') || ''
     const text = encodeURIComponent(
-      `*D. D. ENTERPRISE - TAX INVOICE*\n` +
+      `*D. D. ENTERPRISE - ${invoice.type === 'proforma' ? 'PROFORMA INVOICE' : 'TAX INVOICE'}*\n` +
       `--------------------------------\n` +
-      `Invoice No: ${invoice.invoice_number}\n` +
+      `${invoice.type === 'proforma' ? 'Proforma' : 'Invoice'} No: ${invoice.invoice_number}\n` +
       `Date: ${formatDate(invoice.date)}\n` +
       `Customer: ${invoice.customer?.name || 'Valued Customer'}\n` +
       `Copy: ${copyType}\n` +
@@ -439,10 +439,10 @@ export function DDInvoicePrintModal({
               <div className="px-3 py-1.5 flex items-center justify-between border-b border-black bg-white shrink-0">
                 <div className="w-28"></div>
                 <h1 className="text-base font-black tracking-widest text-center uppercase flex-1 text-black">
-                  TAX INVOICE
+                  {invoice.type === 'proforma' ? 'PROFORMA INVOICE' : invoice.type === 'non_gst' ? 'BILL OF SUPPLY' : 'TAX INVOICE'}
                 </h1>
                 <div className="w-48 text-right font-bold text-[9.5px] uppercase tracking-wider text-black">
-                  {copyType}
+                  {invoice.type === 'proforma' ? 'COMMERCIAL ESTIMATE' : copyType}
                 </div>
               </div>
 
@@ -500,11 +500,15 @@ export function DDInvoicePrintModal({
                 <div className="col-span-5 flex flex-col justify-between">
                   <div className="grid grid-cols-2 border-b border-black">
                     <div className="p-2 border-r border-black">
-                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">Invoice No.</span>
+                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">
+                        {invoice.type === 'proforma' ? 'Proforma No.' : 'Invoice No.'}
+                      </span>
                       <strong className="text-xs font-black">{invoice.invoice_number}</strong>
                     </div>
                     <div className="p-2">
-                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">Invoice Date</span>
+                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">
+                        {invoice.type === 'proforma' ? 'Proforma Date' : 'Invoice Date'}
+                      </span>
                       <span className="font-bold text-xs">{formatDate(invoice.date)}</span>
                     </div>
                   </div>

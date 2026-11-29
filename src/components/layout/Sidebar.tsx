@@ -5,7 +5,7 @@ import {
   CreditCard, Users, UserCheck, TrendingUp, Truck, BarChart3,
   ChevronRight, Building2, Settings, X, Clock,
   ShieldCheck, RotateCcw, Search, PanelLeftClose, PanelLeftOpen,
-  ArrowDownLeft, ArrowUpRight
+  ArrowDownLeft, ArrowUpRight, FileText
 } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { useCompany } from '@/contexts/CompanyContext'
@@ -66,8 +66,9 @@ const NAV_SECTIONS: NavSection[] = [
       {
         label: 'Sales', icon: ShoppingBag, children: [
           { label: 'Quotations', icon: ShoppingBag, path: '/sales/quotations' },
-          { label: 'Invoices', icon: ShoppingBag, path: '/sales/invoices' },
           { label: 'Sales Orders', icon: ShoppingBag, path: '/sales/orders' },
+          { label: 'Proforma Invoices', icon: FileText, path: '/sales/proforma' },
+          { label: 'Invoices', icon: ShoppingBag, path: '/sales/invoices' },
           { label: 'Delivery Challans', icon: Truck, path: '/sales/delivery-challans' },
         ]
       },
