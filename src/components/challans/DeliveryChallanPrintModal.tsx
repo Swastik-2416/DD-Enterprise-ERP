@@ -328,7 +328,7 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
 
               {/* 4. Table: Line Items */}
               <div className="flex-1 flex flex-col">
-                <table className="w-full border-collapse border-b border-black text-[9px]">
+                <table className="w-full flex-1 h-full border-collapse text-[9px]">
                   <thead>
                     <tr className="border-b border-black bg-slate-100 font-bold text-black uppercase tracking-wider text-[8px]">
                       <th className="py-1 px-1 border-r border-black text-center w-8">#</th>
@@ -344,35 +344,49 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                   </thead>
                   <tbody>
                     {lines.map((line, idx) => (
-                      <tr key={line.id || idx} className="border-b border-black/30">
-                        <td className="py-1 px-1 border-r border-black text-center font-mono text-[8px]">{idx + 1}</td>
-                        <td className="py-1 px-2 border-r border-black font-bold uppercase">
+                      <tr key={line.id || idx} className="align-top">
+                        <td className="py-1.5 px-1 border-r border-black text-center font-mono text-[8px]">{idx + 1}</td>
+                        <td className="py-1.5 px-2 border-r border-black font-bold uppercase">
                           {line.item_name}
                         </td>
-                        <td className="py-1 px-1 border-r border-black text-center font-mono text-[8px]">
+                        <td className="py-1.5 px-1 border-r border-black text-center font-mono text-[8px]">
                           {line.hsn_code || '6810'}
                         </td>
-                        <td className="py-1 px-2 border-r border-black text-[8.5px]">
+                        <td className="py-1.5 px-2 border-r border-black text-[8.5px]">
                           {line.packages || 'Standard Load'}
                         </td>
-                        <td className="py-1 px-2 border-r border-black text-right font-mono font-black text-[10px]">
+                        <td className="py-1.5 px-2 border-r border-black text-right font-mono font-black text-[10px]">
                           {line.dispatch_qty}
                         </td>
-                        <td className="py-1 px-1 border-r border-black text-center uppercase text-[8px]">
+                        <td className="py-1.5 px-1 border-r border-black text-center uppercase text-[8px]">
                           {line.item_unit}
                         </td>
-                        <td className="py-1 px-1.5 border-r border-black text-right font-mono text-[8.5px]">
+                        <td className="py-1.5 px-1.5 border-r border-black text-right font-mono text-[8.5px]">
                           {line.unit_rate ? `₹${line.unit_rate}` : '—'}
                         </td>
-                        <td className="py-1 px-2 border-r border-black text-right font-mono font-semibold text-[8.5px]">
+                        <td className="py-1.5 px-2 border-r border-black text-right font-mono font-semibold text-[8.5px]">
                           {line.taxable_amount ? `₹${line.taxable_amount.toLocaleString('en-IN')}` : '—'}
                         </td>
-                        <td className="py-1 px-2 text-[8px] text-black/80">
+                        <td className="py-1.5 px-2 text-[8px] text-black/80">
                           {line.remarks || 'Standard BIS M-35/M-40 grade'}
                         </td>
                       </tr>
                     ))}
 
+                    {/* Filler row to stretch vertical column lines down to Total Consignment */}
+                    <tr className="h-full">
+                      <td className="border-r border-black"></td>
+                      <td className="border-r border-black"></td>
+                      <td className="border-r border-black"></td>
+                      <td className="border-r border-black"></td>
+                      <td className="border-r border-black"></td>
+                      <td className="border-r border-black"></td>
+                      <td className="border-r border-black"></td>
+                      <td className="border-r border-black"></td>
+                      <td></td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
                     {/* Total Row */}
                     <tr className="border-t-2 border-black font-bold text-[10px] bg-slate-100">
                       <td colSpan={4} className="py-1.5 px-3 text-right uppercase tracking-wider border-r border-black">
@@ -390,19 +404,19 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                         Total {lines.length} Line Items
                       </td>
                     </tr>
-                  </tbody>
+                  </tfoot>
                 </table>
 
                 {/* 5. Multi-Vehicle Fleet Manifest Table (When multiple vehicles combined) */}
                 {isMultiVehicle && (
-                  <div className="border-b border-black">
-                    <div className="bg-slate-200 px-2 py-1 font-black text-[8.5px] uppercase tracking-wider flex justify-between items-center text-black">
+                  <div className="shrink-0 border-t border-black">
+                    <div className="bg-slate-200 px-2 py-1 font-black text-[8.5px] uppercase tracking-wider flex justify-between items-center text-black border-b border-black">
                       <span>MULTI-VEHICLE FLEET MANIFEST &amp; LOAD ALLOCATION ({vehicles.length} VEHICLES COMBINED)</span>
                       <span className="font-mono text-[7.5px] bg-black text-white px-1.5 py-0.5 rounded-xs">
                         RULE 55(5) BATCH MOVEMENT
                       </span>
                     </div>
-                    <table className="w-full border-collapse border-b border-black text-[8.5px]">
+                    <table className="w-full border-collapse text-[8.5px]">
                       <thead>
                         <tr className="border-b border-black bg-slate-100 font-bold text-black uppercase tracking-wider text-[7.5px]">
                           <th className="py-1 px-1 border-r border-black text-center w-6">#</th>
@@ -417,7 +431,7 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                       </thead>
                       <tbody>
                         {vehicles.map((v, vIdx) => (
-                          <tr key={v.id || vIdx} className="border-b border-black/30">
+                          <tr key={v.id || vIdx} className="align-top">
                             <td className="py-1 px-1 border-r border-black text-center font-mono text-[7.5px]">{vIdx + 1}</td>
                             <td className="py-1 px-1.5 border-r border-black font-mono font-bold text-black">{v.vehicle_number}</td>
                             <td className="py-1 px-1.5 border-r border-black truncate max-w-[100px]">{v.transporter_name || challan.transporter_name || 'Direct Factory'}</td>
