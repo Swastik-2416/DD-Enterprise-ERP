@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react'
 import { Printer, Copy, Check, X, Maximize2, Minimize2 } from 'lucide-react'
 import { formatDate } from '@/lib/formatters'
-import { StatusBadge } from '@/components/shared/StatusBadge'
 import { useCompany } from '@/contexts/CompanyContext'
 import type { DeliveryChallanRecord } from '@/types/transport.types'
 
@@ -23,8 +22,44 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
   const [fitToScreen, setFitToScreen] = useState(false)
 
   const lines = challan.lines || []
+  const vehicles = challan.vehicles && challan.vehicles.length > 0
+    ? challan.vehicles
+    : [
+        {
+          id: 'v-default',
+          vehicle_number: challan.vehicle_number,
+          transporter_name: challan.transporter_name,
+          driver_name: challan.driver_name,
+          driver_phone: challan.driver_phone,
+          lr_number: challan.lr_number,
+          eway_bill_number: challan.eway_bill_number,
+          allocated_qty: challan.total_qty,
+          allocated_weight_mt: challan.total_weight_mt,
+        },
+      ]
+  const isMultiVehicle = challan.dispatch_mode === 'multi_vehicle' || vehicles.length > 1
   const totalQty = useMemo(() => lines.reduce((s, l) => s + (Number(l.dispatch_qty) || 0), 0), [lines])
   const totalWeight = useMemo(() => lines.reduce((s, l) => s + (Number(l.weight_mt) || 0), 0), [lines])
+  const totalTaxable = useMemo(() => lines.reduce((s, l) => s + (Number(l.taxable_amount) || 0), 0), [lines])
+
+  const challanTypeLabel = useMemo(() => {
+    switch (challan.challan_type) {
+      case 'batch_dispatch_skd_ckd':
+        return 'Batch Dispatch Across Vehicles (Rule 55(5) SKD/CKD Movement)'
+      case 'supply_on_approval':
+        return 'Supply on Approval / Return Basis'
+      case 'job_work':
+        return 'Transportation for Job Work'
+      case 'supply_own_branch':
+        return 'Movement to Own Branch / Site Transfer'
+      case 'line_sale':
+        return 'Line Sale Movement'
+      case 'taxable_goods_movement':
+        return 'Movement of Taxable Goods'
+      default:
+        return 'Transportation of Goods (GST Rule 55)'
+    }
+  }, [challan.challan_type])
 
   const handlePrint = () => {
     const orig = document.title
@@ -138,13 +173,30 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
               {/* 1. Header Banner */}
               <div className="border-b-2 border-black p-2 bg-slate-50 flex justify-between items-center shrink-0">
                 <div className="w-48 text-[9px] font-bold text-black uppercase tracking-wider">
-                  DISPATCH PASS &amp; LOAD SLIP
+                  {isMultiVehicle ? 'FLEET DISPATCH & LOAD PASS' : 'DISPATCH PASS & LOAD SLIP'}
                 </div>
-                <h1 className="text-base sm:text-lg font-black tracking-widest uppercase text-center flex-1">
-                  DELIVERY CHALLAN
-                </h1>
+                <div className="text-center flex-1">
+                  <h1 className="text-base sm:text-lg font-black tracking-widest uppercase text-center">
+                    DELIVERY CHALLAN
+                  </h1>
+                  <span className="text-[8px] font-semibold tracking-wider text-slate-700 block uppercase">
+                    (ISSUED UNDER RULE 55 OF CGST / SGST RULES, 2017)
+                  </span>
+                </div>
                 <div className="w-48 text-right font-bold text-[9.5px] uppercase tracking-wider text-black">
                   {copyType}
+                </div>
+              </div>
+
+              {/* Reason for Transportation & Place of Supply Bar */}
+              <div className="border-b border-black px-2.5 py-1 bg-slate-100 flex justify-between items-center text-[8.5px] font-medium text-black shrink-0">
+                <div>
+                  <span className="text-black/70 font-semibold uppercase">Reason for Transportation: </span>
+                  <span className="font-bold uppercase text-black">{challanTypeLabel}</span>
+                </div>
+                <div>
+                  <span className="text-black/70 font-semibold uppercase">Place of Supply: </span>
+                  <span className="font-bold text-black">{challan.place_of_supply || '19 - West Bengal'}</span>
                 </div>
               </div>
 
@@ -200,8 +252,12 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
 
                   <div className="grid grid-cols-2 border-b border-black">
                     <div className="p-2 border-r border-black">
-                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">Vehicle No.</span>
-                      <strong className="text-xs font-mono font-black">{challan.vehicle_number}</strong>
+                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">
+                        {isMultiVehicle ? 'Fleet Vehicles' : 'Vehicle No.'}
+                      </span>
+                      <strong className="text-xs font-mono font-black">
+                        {isMultiVehicle ? `${vehicles.length} Trucks Combined` : challan.vehicle_number}
+                      </strong>
                     </div>
                     <div className="p-2">
                       <span className="text-[8.5px] text-black/70 block uppercase font-medium">L.R. / GR No.</span>
@@ -215,8 +271,10 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                       <span className="font-bold text-xs font-mono">{challan.eway_bill_number || '—'}</span>
                     </div>
                     <div className="p-2">
-                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">Invoice Ref</span>
-                      <span className="font-bold text-xs font-mono">{challan.invoice_ref || 'PENDING'}</span>
+                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">Order / Inv Ref</span>
+                      <span className="font-bold text-xs font-mono">
+                        {challan.invoice_ref || challan.order_ref || 'DIRECT DISPATCH'}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -247,15 +305,21 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                 <div className="col-span-5 p-2.5 flex flex-col justify-between">
                   <div>
                     <span className="text-[8.5px] text-black/70 block uppercase font-bold tracking-wider mb-0.5">
-                      TRANSPORT &amp; DRIVER:
+                      {isMultiVehicle ? 'PRIMARY CARRIER & FLEET:' : 'TRANSPORT & DRIVER:'}
                     </span>
                     <strong className="text-[10px] uppercase block font-black">
                       {challan.transporter_name || 'Direct Factory Logistics'}
                     </strong>
-                    <div className="text-[9px] leading-tight text-black mt-0.5">
-                      Driver: <span className="font-semibold">{challan.driver_name || 'Self / Company Driver'}</span>
-                      {challan.driver_phone && <> ({challan.driver_phone})</>}
-                    </div>
+                    {!isMultiVehicle ? (
+                      <div className="text-[9px] leading-tight text-black mt-0.5">
+                        Driver: <span className="font-semibold">{challan.driver_name || 'Self / Company Driver'}</span>
+                        {challan.driver_phone && <> ({challan.driver_phone})</>}
+                      </div>
+                    ) : (
+                      <div className="text-[8.5px] text-blue-900 font-bold mt-0.5">
+                        Multi-Vehicle Convoy: See Breakdown Below ({vehicles.length} Trucks)
+                      </div>
+                    )}
                   </div>
                   <div className="text-[8px] text-black/70 border-t border-black/40 pt-1 mt-1">
                     <span className="font-semibold">Dispatch Point: </span>Factory Gate, Amdanga NH-34
@@ -271,10 +335,12 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                       <th className="py-1 px-1 border-r border-black text-center w-8">#</th>
                       <th className="py-1 px-2 border-r border-black text-left">Description of Concrete Products</th>
                       <th className="py-1 px-1 border-r border-black text-center w-14">HSN</th>
-                      <th className="py-1 px-2 border-r border-black text-left w-28">Packaging / Load Type</th>
-                      <th className="py-1 px-2 border-r border-black text-right w-20">Dispatch Qty</th>
+                      <th className="py-1 px-2 border-r border-black text-left w-24">Packaging</th>
+                      <th className="py-1 px-2 border-r border-black text-right w-16">Dispatch Qty</th>
                       <th className="py-1 px-1 border-r border-black text-center w-12">Unit</th>
-                      <th className="py-1 px-2 border-r border-black text-right w-20">Weight (MT)</th>
+                      <th className="py-1 px-1.5 border-r border-black text-right w-16">Rate (₹)</th>
+                      <th className="py-1 px-2 border-r border-black text-right w-20">Taxable (₹)</th>
+                      <th className="py-1 px-1.5 border-r border-black text-right w-16">Weight (MT)</th>
                       <th className="py-1 px-2 text-left">Remarks / Grade</th>
                     </tr>
                   </thead>
@@ -297,7 +363,13 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                         <td className="py-1 px-1 border-r border-black text-center uppercase text-[8px]">
                           {line.item_unit}
                         </td>
-                        <td className="py-1 px-2 border-r border-black text-right font-mono">
+                        <td className="py-1 px-1.5 border-r border-black text-right font-mono text-[8.5px]">
+                          {line.unit_rate ? `₹${line.unit_rate}` : '—'}
+                        </td>
+                        <td className="py-1 px-2 border-r border-black text-right font-mono font-semibold text-[8.5px]">
+                          {line.taxable_amount ? `₹${line.taxable_amount.toLocaleString('en-IN')}` : '—'}
+                        </td>
+                        <td className="py-1 px-1.5 border-r border-black text-right font-mono">
                           {line.weight_mt ? `${line.weight_mt} MT` : '—'}
                         </td>
                         <td className="py-1 px-2 text-[8px] text-black/80">
@@ -309,21 +381,67 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                     {/* Total Row */}
                     <tr className="border-t-2 border-black font-bold text-[10px] bg-slate-100">
                       <td colSpan={4} className="py-1.5 px-3 text-right uppercase tracking-wider border-r border-black">
-                        TOTAL DISPATCH QUANTITY
+                        TOTAL CONSIGNMENT
                       </td>
                       <td className="py-1.5 px-2 text-right font-mono font-black text-xs border-r border-black">
                         {totalQty}
                       </td>
                       <td className="border-r border-black"></td>
-                      <td className="py-1.5 px-2 text-right font-mono font-bold border-r border-black">
+                      <td className="border-r border-black"></td>
+                      <td className="py-1.5 px-2 text-right font-mono font-black text-[9.5px] border-r border-black">
+                        {totalTaxable > 0 ? `₹${totalTaxable.toLocaleString('en-IN')}` : '—'}
+                      </td>
+                      <td className="py-1.5 px-1.5 text-right font-mono font-bold border-r border-black">
                         {totalWeight > 0 ? `${totalWeight.toFixed(2)} MT` : '—'}
                       </td>
-                      <td className="py-1.5 px-2 text-[8.5px] uppercase font-bold text-slate-700">
+                      <td className="py-1.5 px-2 text-[8px] uppercase font-bold text-slate-700">
                         Total {lines.length} Line Items
                       </td>
                     </tr>
                   </tbody>
                 </table>
+
+                {/* 5. Multi-Vehicle Fleet Manifest Table (When multiple vehicles combined) */}
+                {isMultiVehicle && (
+                  <div className="border-b border-black">
+                    <div className="bg-slate-200 px-2 py-1 font-black text-[8.5px] uppercase tracking-wider flex justify-between items-center text-black">
+                      <span>MULTI-VEHICLE FLEET MANIFEST &amp; LOAD ALLOCATION ({vehicles.length} VEHICLES COMBINED)</span>
+                      <span className="font-mono text-[7.5px] bg-black text-white px-1.5 py-0.5 rounded-xs">
+                        RULE 55(5) BATCH MOVEMENT
+                      </span>
+                    </div>
+                    <table className="w-full border-collapse border-b border-black text-[8.5px]">
+                      <thead>
+                        <tr className="border-b border-black bg-slate-100 font-bold text-black uppercase tracking-wider text-[7.5px]">
+                          <th className="py-1 px-1 border-r border-black text-center w-6">#</th>
+                          <th className="py-1 px-1.5 border-r border-black text-left w-24">Vehicle No.</th>
+                          <th className="py-1 px-1.5 border-r border-black text-left">Transporter</th>
+                          <th className="py-1 px-1.5 border-r border-black text-left">Driver &amp; Mobile</th>
+                          <th className="py-1 px-1 border-r border-black text-center w-16">LR / GR No.</th>
+                          <th className="py-1 px-1 border-r border-black text-center w-24">E-Way Bill No.</th>
+                          <th className="py-1 px-1.5 border-r border-black text-right w-16">Load Qty</th>
+                          <th className="py-1 px-1.5 border-r border-black text-right w-16">Weight (MT)</th>
+                          <th className="py-1 px-1.5 text-left">Vehicle Remarks</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {vehicles.map((v, vIdx) => (
+                          <tr key={v.id || vIdx} className="border-b border-black/30">
+                            <td className="py-1 px-1 border-r border-black text-center font-mono text-[7.5px]">{vIdx + 1}</td>
+                            <td className="py-1 px-1.5 border-r border-black font-mono font-bold text-black">{v.vehicle_number}</td>
+                            <td className="py-1 px-1.5 border-r border-black truncate max-w-[100px]">{v.transporter_name || challan.transporter_name || 'Direct Factory'}</td>
+                            <td className="py-1 px-1.5 border-r border-black">{v.driver_name || '—'} {v.driver_phone ? `(${v.driver_phone})` : ''}</td>
+                            <td className="py-1 px-1 border-r border-black font-mono text-center">{v.lr_number || '—'}</td>
+                            <td className="py-1 px-1 border-r border-black font-mono text-center">{v.eway_bill_number || '—'}</td>
+                            <td className="py-1 px-1.5 border-r border-black text-right font-mono font-bold">{v.allocated_qty || '—'}</td>
+                            <td className="py-1 px-1.5 border-r border-black text-right font-mono">{v.allocated_weight_mt ? `${v.allocated_weight_mt} MT` : '—'}</td>
+                            <td className="py-1 px-1.5 text-black/80 truncate max-w-[120px]">{v.remarks || 'Standard load'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
 
