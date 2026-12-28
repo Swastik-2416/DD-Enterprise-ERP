@@ -139,7 +139,7 @@ export function DeliveryChallansPage() {
   }
 
   const handleSelectAll = () => {
-    if (selectedChallanIds.size === filteredChallans.length) {
+    if (filteredChallans.every(c => selectedChallanIds.has(c.id))) {
       setSelectedChallanIds(new Set())
     } else {
       setSelectedChallanIds(new Set(filteredChallans.map(c => c.id)))
@@ -323,7 +323,7 @@ export function DeliveryChallansPage() {
       />
 
       {/* Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4">
         <KpiCard
           title="Total Challans Issued"
           category="Gate Dispatch"
@@ -378,24 +378,18 @@ export function DeliveryChallansPage() {
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-          <span className="text-xs text-outline flex items-center gap-1 shrink-0">
-            <Filter className="h-3.5 w-3.5" /> Status:
-          </span>
-          {['all', 'draft', 'dispatched', 'delivered', 'signed_pod', 'cancelled'].map(st => (
-            <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1 text-xs font-medium rounded-full uppercase whitespace-nowrap transition-colors ${
-                statusFilter === st
-                  ? 'bg-primary text-white font-bold'
-                  : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
-              }`}
-            >
-              {st.replace('_', ' ')}
-            </button>
-          ))}
-        </div>
+        <label className="flex items-center gap-2 w-full sm:w-auto text-xs text-on-surface-variant">
+          <Filter className="h-4 w-4" /> Status
+          <select
+            value={statusFilter}
+            onChange={event => setStatusFilter(event.target.value)}
+            className="flex-1 rounded-lg border border-outline-variant bg-surface p-2 text-sm capitalize"
+          >
+            {['all', 'draft', 'dispatched', 'delivered', 'signed_pod', 'cancelled'].map(st => (
+              <option key={st} value={st}>{st.replaceAll('_', ' ').replace('pod', 'POD')}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {/* Challans Table */}
@@ -418,18 +412,19 @@ export function DeliveryChallansPage() {
             }}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="register-scroll overflow-x-auto">
             <table className="sales-register w-full text-left border-collapse text-sm">
-              <thead>
+              <thead className="bulk-select">
                 <tr className="border-b border-outline-variant bg-surface-container/50 text-xs font-semibold text-outline uppercase tracking-wider">
                   <th className="py-3 px-3 w-10 text-center">
                     <input
                       type="checkbox"
                       aria-label="Select all delivery challans"
-                      checked={filteredChallans.length > 0 && selectedChallanIds.size === filteredChallans.length}
+                      checked={filteredChallans.length > 0 && filteredChallans.every(c => selectedChallanIds.has(c.id))}
                       onChange={handleSelectAll}
                       className="rounded border-outline-variant text-primary focus:ring-primary h-4 w-4 cursor-pointer"
                     />
+                    <span className="select-all-label">Select all</span>
                   </th>
                   <th className="py-3 px-4">Challan No &amp; Date</th>
                   <th className="py-3 px-4">Customer &amp; Site Address</th>
@@ -455,7 +450,7 @@ export function DeliveryChallansPage() {
                       className={`hover:bg-surface-container/30 transition-colors ${isSelected ? 'bg-primary/5' : ''}`}
                     >
                       {/* Checkbox */}
-                      <td className="py-3 px-3 text-center">
+                      <td data-label="Select" className="py-3 px-3 text-center">
                         <input
                           type="checkbox"
                           aria-label={`Select challan ${challan.challan_number}`}
@@ -466,7 +461,7 @@ export function DeliveryChallansPage() {
                       </td>
 
                       {/* Challan No */}
-                      <td className="py-3 px-4">
+                      <td data-label="Challan" className="py-3 px-4">
                         <div className="font-semibold text-primary font-mono flex items-center gap-1.5">
                           {challan.challan_number}
                         </div>
@@ -498,7 +493,7 @@ export function DeliveryChallansPage() {
                       </td>
 
                       {/* Customer */}
-                      <td className="py-3 px-4 max-w-xs">
+                      <td data-label="Customer" className="py-3 px-4 max-w-xs">
                         <div className="font-semibold text-on-surface truncate">{challan.customer_name}</div>
                         <div className="text-xs text-outline flex items-start gap-1 mt-0.5">
                           <MapPin className="h-3.5 w-3.5 shrink-0 text-outline/70 mt-0.5" />
@@ -512,7 +507,7 @@ export function DeliveryChallansPage() {
                       </td>
 
                       {/* Products */}
-                      <td className="py-3 px-4 max-w-xs">
+                      <td data-label="Products" className="py-3 px-4 max-w-xs">
                         <div className="text-xs text-on-surface font-medium truncate">
                           {challan.lines.map(l => `${l.item_name} (${l.dispatch_qty} ${l.item_unit})`).join(', ')}
                         </div>
@@ -533,7 +528,7 @@ export function DeliveryChallansPage() {
                       </td>
 
                       {/* Vehicle & Fleet */}
-                      <td className="py-3 px-4">
+                      <td data-label="Transport" className="py-3 px-4">
                         {isMulti ? (
                           <div>
                             <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800 mb-1">
@@ -563,13 +558,13 @@ export function DeliveryChallansPage() {
                       </td>
 
                       {/* Total Qty */}
-                      <td className="py-3 px-4 text-center">
+                      <td data-label="Quantity" className="py-3 px-4 text-center">
                         <span className="font-bold text-on-surface font-mono text-base">{challan.total_qty}</span>
                         <span className="text-[10px] text-outline block">Sq.Ft / Pcs</span>
                       </td>
 
                       {/* Status */}
-                      <td className="py-3 px-4 text-center">
+                      <td data-label="Status" className="py-3 px-4 text-center">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wider ${
                           challan.status === 'signed_pod'
                             ? 'bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300'
@@ -586,7 +581,7 @@ export function DeliveryChallansPage() {
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3 px-4 text-right">
+                      <td data-label="" className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
@@ -676,7 +671,7 @@ export function DeliveryChallansPage() {
 
       {/* Go GST Style Floating Batch Action Bar */}
       {selectedChallanIds.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white px-5 py-3 rounded-lg border border-slate-700 flex flex-wrap items-center gap-4 max-w-4xl w-[92%] sm:w-auto animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-3 mx-auto z-10 bg-slate-900 text-white px-3 sm:px-5 py-3 rounded-lg border border-slate-700 flex flex-wrap items-center gap-2 max-w-4xl w-full sm:w-auto animate-in fade-in slide-in-from-bottom-4 duration-200">
           <div className="flex items-center gap-2">
             <span className="bg-primary text-white text-xs font-bold px-2.5 py-1 rounded-full">
               {selectedChallanIds.size} Selected
@@ -703,7 +698,7 @@ export function DeliveryChallansPage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors shadow-xs"
             >
               <FileText className="h-3.5 w-3.5" />
-              Convert to Sales Invoice
+              Create invoice
             </button>
 
             {/* Print Combined Fleet Gate Pass */}
@@ -713,14 +708,14 @@ export function DeliveryChallansPage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg transition-colors border border-slate-600"
             >
               <Printer className="h-3.5 w-3.5" />
-              Combined Fleet Manifest
+              Print manifest
             </button>
 
             {/* Clear Selection */}
             <button
               type="button"
               onClick={() => setSelectedChallanIds(new Set())}
-              className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+              className="max-sm:absolute max-sm:right-2 max-sm:top-2 p-1.5 text-slate-200 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
               title="Clear selection"
             >
               <X className="h-4 w-4" />
@@ -1365,8 +1360,8 @@ function DeliveryChallanFormModal({
                 </div>
 
                 <div className="border border-outline-variant rounded-xl overflow-hidden shadow-xs">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
+                  <div className="register-scroll overflow-x-auto">
+                    <table className="sales-register entry-lines w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-outline-variant bg-surface-container/60 text-outline font-semibold uppercase">
                           <th className="py-2.5 px-3 w-32">Vehicle No. *</th>
@@ -1383,8 +1378,8 @@ function DeliveryChallanFormModal({
                         {vehicles.map(v => (
                           <tr key={v.id} className="hover:bg-surface-container/20">
                             {/* Vehicle No */}
-                            <td className="py-2.5 px-3">
-                              <input
+                            <td data-label="Vehicle No. *" className="py-2.5 px-3">
+                              <input aria-label="Vehicle No. *"
                                 type="text"
                                 required
                                 placeholder="WB-25-D-1234"
@@ -1395,8 +1390,8 @@ function DeliveryChallanFormModal({
                             </td>
 
                             {/* Transporter */}
-                            <td className="py-2.5 px-2">
-                              <input
+                            <td data-label="Transporter" className="py-2.5 px-2">
+                              <input aria-label="Transporter"
                                 type="text"
                                 placeholder="Carrier Name"
                                 value={v.transporter_name || ''}
@@ -1406,16 +1401,16 @@ function DeliveryChallanFormModal({
                             </td>
 
                             {/* Driver */}
-                            <td className="py-2.5 px-2">
-                              <div className="grid grid-cols-2 gap-1">
-                                <input
+                            <td data-label="Driver &amp; Mobile" className="py-2.5 px-2">
+                              <div className="grid sm:grid-cols-2 gap-1">
+                                <input aria-label="Driver name"
                                   type="text"
                                   placeholder="Driver"
                                   value={v.driver_name || ''}
                                   onChange={e => updateVehicle(v.id, 'driver_name', e.target.value)}
                                   className="w-full px-1.5 py-1.5 text-xs border border-outline-variant rounded-md bg-surface"
                                 />
-                                <input
+                                <input aria-label="Driver phone"
                                   type="tel"
                                   placeholder="Phone"
                                   value={v.driver_phone || ''}
@@ -1426,8 +1421,8 @@ function DeliveryChallanFormModal({
                             </td>
 
                             {/* LR No */}
-                            <td className="py-2.5 px-2">
-                              <input
+                            <td data-label="LR / GR No." className="py-2.5 px-2">
+                              <input aria-label="LR / GR No."
                                 type="text"
                                 placeholder="LR-XXXX"
                                 value={v.lr_number || ''}
@@ -1437,8 +1432,8 @@ function DeliveryChallanFormModal({
                             </td>
 
                             {/* E-Way Bill */}
-                            <td className="py-2.5 px-2">
-                              <input
+                            <td data-label="E-Way Bill (Part-B)" className="py-2.5 px-2">
+                              <input aria-label="E-Way Bill (Part-B)"
                                 type="text"
                                 placeholder="E-Way Bill"
                                 value={v.eway_bill_number || ''}
@@ -1448,8 +1443,8 @@ function DeliveryChallanFormModal({
                             </td>
 
                             {/* Allocated Qty */}
-                            <td className="py-2.5 px-2 text-right">
-                              <input
+                            <td data-label="Allocated Qty" className="py-2.5 px-2 text-right">
+                              <input aria-label="Allocated Qty"
                                 type="number"
                                 min="0"
                                 placeholder="Units"
@@ -1460,8 +1455,8 @@ function DeliveryChallanFormModal({
                             </td>
 
                             {/* Remarks */}
-                            <td className="py-2.5 px-2">
-                              <input
+                            <td data-label="Vehicle Notes" className="py-2.5 px-2">
+                              <input aria-label="Vehicle Notes"
                                 type="text"
                                 placeholder="e.g. Lead Truck, Pier 4"
                                 value={v.remarks || ''}
@@ -1471,8 +1466,8 @@ function DeliveryChallanFormModal({
                             </td>
 
                             {/* Delete vehicle */}
-                            <td className="py-2.5 px-2 text-center">
-                              <button
+                            <td data-label="" className="py-2.5 px-2 text-center">
+                              <button aria-label="Remove vehicle"
                                 type="button"
                                 onClick={() => removeVehicle(v.id)}
                                 className="text-error/70 hover:text-error p-1 hover:bg-error-container/20 rounded transition-colors"
@@ -1514,8 +1509,8 @@ function DeliveryChallanFormModal({
             </div>
 
             <div className="border border-outline-variant rounded-xl overflow-hidden shadow-xs">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+              <div className="register-scroll overflow-x-auto">
+                <table className="sales-register entry-lines w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-outline-variant bg-surface-container/60 text-outline font-semibold uppercase">
                       <th className="py-2.5 px-3">Product Description *</th>
@@ -1533,8 +1528,8 @@ function DeliveryChallanFormModal({
                     {lines.map(line => (
                       <tr key={line.id} className="hover:bg-surface-container/20">
                         {/* Item */}
-                        <td className="py-2.5 px-3">
-                          <select
+                        <td data-label="Product Description *" className="py-2.5 px-3">
+                          <select aria-label="Product Description *"
                             required
                             disabled={linked} value={line.item_id}
                             onChange={e => handleSelectItem(line.id, e.target.value)}
@@ -1551,8 +1546,8 @@ function DeliveryChallanFormModal({
                         </td>
 
                         {/* HSN */}
-                        <td className="py-2.5 px-2 text-center">
-                          <input
+                        <td data-label="HSN" className="py-2.5 px-2 text-center">
+                          <input aria-label="HSN"
                             type="text"
                             value={line.hsn_code || '6810'}
                             onChange={e => updateLine(line.id, 'hsn_code', e.target.value)}
@@ -1561,8 +1556,8 @@ function DeliveryChallanFormModal({
                         </td>
 
                         {/* Packaging */}
-                        <td className="py-2.5 px-2">
-                          <input
+                        <td data-label="Packaging / Load" className="py-2.5 px-2">
+                          <input aria-label="Packaging / Load"
                             type="text"
                             placeholder="e.g. 4 Pallets"
                             value={line.packages || ''}
@@ -1572,7 +1567,7 @@ function DeliveryChallanFormModal({
                         </td>
 
                         {/* Dispatch Qty */}
-                        <td className="py-2.5 px-2 text-right">
+                        <td data-label="Dispatch Qty *" className="py-2.5 px-2 text-right">
                           <input
                             type="number"
                             min="1"
@@ -1585,13 +1580,13 @@ function DeliveryChallanFormModal({
                         </td>
 
                         {/* Unit */}
-                        <td className="py-2.5 px-2 text-center font-semibold text-outline">
+                        <td data-label="Unit" className="py-2.5 px-2 text-center font-semibold text-outline">
                           {line.item_unit}
                         </td>
 
                         {/* Unit Rate */}
-                        <td className="py-2.5 px-2 text-right">
-                          <input
+                        <td data-label="Rate (₹)" className="py-2.5 px-2 text-right">
+                          <input aria-label="Rate (₹)"
                             type="number"
                             step="0.5"
                             min="0"
@@ -1603,13 +1598,13 @@ function DeliveryChallanFormModal({
                         </td>
 
                         {/* Taxable Amount */}
-                        <td className="py-2.5 px-2 text-right font-mono font-bold text-on-surface">
+                        <td data-label="Taxable (₹)" className="py-2.5 px-2 text-right font-mono font-bold text-on-surface">
                           ₹{((line.dispatch_qty || 0) * (line.unit_rate || 0)).toLocaleString('en-IN')}
                         </td>
 
                         {/* Remarks */}
-                        <td className="py-2.5 px-3">
-                          <input
+                        <td data-label="Remarks / Grade" className="py-2.5 px-3">
+                          <input aria-label="Remarks / Grade"
                             type="text"
                             placeholder="e.g. M-35 Heavy Duty"
                             value={line.remarks || ''}
@@ -1619,8 +1614,8 @@ function DeliveryChallanFormModal({
                         </td>
 
                         {/* Delete line */}
-                        <td className="py-2.5 px-2 text-center">
-                          <button
+                        <td data-label="" className="py-2.5 px-2 text-center">
+                          <button aria-label="Remove line"
                             type="button"
                             onClick={() => removeLine(line.id)}
                             className="text-error/70 hover:text-error p-1 hover:bg-error-container/20 rounded transition-colors"

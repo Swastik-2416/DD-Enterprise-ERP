@@ -5,14 +5,13 @@ import {
 import {
   TrendingUp, TrendingDown, AlertTriangle, ShoppingCart,
   Package, IndianRupee, Layers, Users, Building2, Factory,
-  CheckCircle2, ArrowRight
+  ArrowRight
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { KpiCard } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/formatters'
-import { cn } from '@/lib/cn'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { DEFAULT_WAREHOUSE_ID } from '@/lib/constants'
@@ -314,7 +313,7 @@ export function DashboardPage() {
       )}
 
       {/* KPI Row 1 - Operational Master Data */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-4">
         <KpiCard
           title="Master Items (SKUs)"
           category="Inventory Assets"
@@ -356,29 +355,18 @@ export function DashboardPage() {
           icon={Users}
           color="green"
           actionLink={{ label: 'View Customer Accounts', href: '/stakeholders/customers' }}
-        >
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50/80 px-2 py-1 rounded-lg border border-emerald-100">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-            <span className="truncate">100% Commercial Accounts Active</span>
-          </div>
-        </KpiCard>
+        />
 
         <KpiCard
           title="Raw Material Vendors"
           category="Supply Chain"
           numericValue={liveSuppliers.length}
           value={String(liveSuppliers.length)}
-          subtitle="Cement, sand, fly ash vendors"
+          subtitle="Registered suppliers"
           icon={Building2}
           color="amber"
           actionLink={{ label: 'Manage Supplier Base', href: '/stakeholders/vendors' }}
-        >
-          <div className="flex items-center gap-1 text-[10px] font-medium text-amber-900 flex-wrap">
-            <span className="px-1.5 py-0.5 rounded bg-amber-100/70 border border-amber-200/50">Cement</span>
-            <span className="px-1.5 py-0.5 rounded bg-amber-100/70 border border-amber-200/50">Sand</span>
-            <span className="px-1.5 py-0.5 rounded bg-amber-100/70 border border-amber-200/50">Fly Ash</span>
-          </div>
-        </KpiCard>
+        />
 
         <KpiCard
           title="Recipe BOMs"
@@ -389,18 +377,13 @@ export function DashboardPage() {
           icon={Layers}
           color="purple"
           actionLink={{ label: 'Configure Mix Recipes', href: '/master/bom' }}
-        >
-          <div className="flex items-center justify-between text-[11px] text-purple-700 bg-purple-50/80 px-2 py-1 rounded-lg border border-purple-100">
-            <span className="font-medium">Batch Calibration</span>
-            <span className="font-bold font-mono">{bomCount > 0 ? 'Ready' : '0 Mix'}</span>
-          </div>
-        </KpiCard>
+        />
       </div>
 
       {/* KPI Row 2 - Live Financials */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-4">
         <KpiCard
-          title="Total Revenue (FY)"
+          title="Total Revenue (all time)"
           category="Fiscal Turnover"
           numericValue={totalRevenue}
           prefix="₹"
@@ -409,15 +392,10 @@ export function DashboardPage() {
           icon={TrendingUp}
           color="green"
           actionLink={{ label: 'View Sales Register', href: '/sales/invoices' }}
-        >
-          <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-100">
-            <span>Invoiced Turnover</span>
-            <span className="font-mono font-bold">100% Realized</span>
-          </div>
-        </KpiCard>
+        />
 
         <KpiCard
-          title="Total Purchases (FY)"
+          title="Total Purchases (all time)"
           category="Procurement Outlay"
           numericValue={totalPurchases}
           prefix="₹"
@@ -426,12 +404,7 @@ export function DashboardPage() {
           icon={ShoppingCart}
           color="blue"
           actionLink={{ label: 'View Purchase Invoices', href: '/procurement/purchase-invoices' }}
-        >
-          <div className="flex items-center justify-between text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-1 rounded-lg border border-blue-100">
-            <span>Raw Material Outlay</span>
-            <span className="font-mono font-bold">{postedPurchases.length} Posted</span>
-          </div>
-        </KpiCard>
+        />
 
         <KpiCard
           title="Customer Receivables"
@@ -443,12 +416,7 @@ export function DashboardPage() {
           icon={IndianRupee}
           color="amber"
           actionLink={{ label: 'Customer Aging Ledger', href: '/finance/aging' }}
-        >
-          <div className="flex items-center justify-between text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200/60">
-            <span>Unsettled Credit</span>
-            <span className="font-mono font-bold">{totalReceivables > 0 ? 'Action Needed' : 'Zero Due'}</span>
-          </div>
-        </KpiCard>
+        />
 
         <KpiCard
           title="Vendor Payables"
@@ -460,29 +428,20 @@ export function DashboardPage() {
           icon={TrendingDown}
           color={totalPayables > 0 ? 'red' : 'green'}
           actionLink={{ label: 'Vendor Balance Ledger', href: '/finance/vendor-ledger' }}
-        >
-          <div className={cn(
-            'flex items-center justify-between text-[11px] font-semibold px-2 py-1 rounded-lg border',
-            totalPayables > 0 ? 'text-rose-800 bg-rose-50 border-rose-200/60' : 'text-emerald-800 bg-emerald-50 border-emerald-200/60'
-          )}>
-            <span>{totalPayables > 0 ? 'Pending Dues' : 'Zero Liabilities'}</span>
-            <span className="font-mono font-bold">{totalPayables > 0 ? 'Pay Bills' : 'All Cleared'}</span>
-          </div>
-        </KpiCard>
+        />
       </div>
 
       {/* Charts */}
       <div className="w-full">
         {/* Real Revenue Chart with Architectural Framing */}
-        <div className="bg-white/95 rounded-2xl border border-slate-200/90 shadow-[0_2px_12px_rgba(0,53,106,0.04)] overflow-hidden">
-          <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-sky-400" />
+        <div className="bg-surface rounded-lg border border-outline-variant overflow-hidden">
           <div className="p-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
               <div>
                 <h2 className="text-sm font-bold text-slate-800 font-heading">
-                  Monthly Revenue vs Purchases (FY 2025–26)
+                  Revenue and purchases by month
                 </h2>
-                <p className="text-xs text-slate-400">Cashflow overview across fiscal months</p>
+                <p className="text-xs text-slate-400">Posted invoices and bills grouped by month across all years</p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-blue-50 text-blue-700 border border-blue-200/60 font-mono">

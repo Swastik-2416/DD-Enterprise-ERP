@@ -16,19 +16,19 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, subtitle, icon: Icon, actions, action }: PageHeaderProps) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
       <div className="flex items-center gap-3">
         {Icon && (
-          <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center ring-1 ring-primary/20">
+          <div className="h-10 w-10 shrink-0 rounded-xl bg-primary/10 flex items-center justify-center ring-1 ring-primary/20">
             <Icon className="h-5 w-5 text-primary" />
           </div>
         )}
         <div>
           <h1 className="text-xl font-bold text-on-surface font-heading">{title}</h1>
-          {subtitle && <p className="text-xs text-outline mt-0.5">{subtitle}</p>}
+          {subtitle && <p className="text-xs text-on-surface-variant mt-0.5">{subtitle}</p>}
         </div>
       </div>
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex items-center gap-2 flex-wrap empty:hidden">
         {action && (
           <button
             type="button"
@@ -86,44 +86,30 @@ const COLOR_MAP: Record<string, keyof typeof COLOR_STYLES> = {
 const COLOR_STYLES = {
   blue: {
     iconBg: 'bg-blue-50 text-blue-800',
-    pill: 'bg-blue-50 text-blue-700 border-blue-200/60',
-    dot: 'bg-blue-500',
     link: 'text-blue-600 hover:text-blue-700',
   },
   green: {
     iconBg: 'bg-emerald-50 text-emerald-800',
-    pill: 'bg-emerald-50 text-emerald-700 border-emerald-200/60',
-    dot: 'bg-emerald-500',
     link: 'text-emerald-600 hover:text-emerald-700',
   },
   red: {
     iconBg: 'bg-rose-50 text-rose-800',
-    pill: 'bg-rose-50 text-rose-700 border-rose-200/60',
-    dot: 'bg-rose-500',
     link: 'text-rose-600 hover:text-rose-700',
   },
   amber: {
     iconBg: 'bg-amber-50 text-amber-800',
-    pill: 'bg-amber-50 text-amber-800 border-amber-200/60',
-    dot: 'bg-amber-500',
     link: 'text-amber-700 hover:text-amber-800',
   },
   purple: {
     iconBg: 'bg-purple-50 text-purple-800',
-    pill: 'bg-purple-50 text-purple-700 border-purple-200/60',
-    dot: 'bg-purple-500',
     link: 'text-purple-600 hover:text-purple-700',
   },
   cyan: {
     iconBg: 'bg-cyan-50 text-cyan-800',
-    pill: 'bg-cyan-50 text-cyan-800 border-cyan-200/60',
-    dot: 'bg-cyan-500',
     link: 'text-cyan-700 hover:text-cyan-800',
   },
   indigo: {
     iconBg: 'bg-indigo-50 text-indigo-800',
-    pill: 'bg-indigo-50 text-indigo-700 border-indigo-200/60',
-    dot: 'bg-indigo-500',
     link: 'text-indigo-600 hover:text-indigo-700',
   },
 }
@@ -181,40 +167,24 @@ export function KpiCard({
   return (
     <div className="group bg-surface rounded-lg border border-outline-variant overflow-hidden flex flex-col justify-between">
       {/* Main Content Body */}
-      <div className="p-5 flex-1 flex flex-col justify-between relative z-10">
+      <div className="p-3 sm:p-4 flex-1 @container">
         <div>
-          {/* Header Row: Category and icon */}
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {category && (
-                <span className={cn(
-                  'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border',
-                  styles.pill
-                )}>
-                  <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', styles.dot)} />
-                  <span className="truncate">{category}</span>
-                </span>
-              )}
-              {badge && (
-                <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200/60 truncate">
-                  {badge}
-                </span>
-              )}
-            </div>
-
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <p className="text-xs font-semibold text-on-surface-variant">
+              {category && <span className="sr-only">{category} · </span>}
+              {title}
+            </p>
+            {badge && <span className="text-xs text-on-surface-variant">{badge}</span>}
             {Icon && (
-              <div className={cn(
-                'h-9 w-9 rounded-md flex items-center justify-center shrink-0',
-                styles.iconBg
-              )}>
-                <Icon className="h-5 w-5" />
+              <div className={cn('hidden @[170px]:flex p-1.5 rounded-md', styles.iconBg)}>
+                <Icon className="h-4 w-4" />
               </div>
             )}
           </div>
 
           {/* Metric Value */}
           <div className="mt-1">
-            <div className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900 tracking-tight leading-tight">
+            <div className="text-[clamp(1rem,10cqi,1.5rem)] tabular-nums [overflow-wrap:anywhere] font-bold font-heading text-slate-900 tracking-tight leading-tight">
               {typeof numericValue === 'number' ? (
                 <MetricNumber
                   value={numericValue}
@@ -234,18 +204,15 @@ export function KpiCard({
               )}
             </div>
 
-            <p className="text-xs font-semibold text-slate-500 tracking-wide mt-1">
-              {title}
-            </p>
           </div>
         </div>
 
         {/* Subtitle / Trend / Custom children micro-visuals */}
-        <div className="mt-3 space-y-2">
+        <div className="mt-1 space-y-2 empty:hidden">
           {children}
 
           {subtitle && (
-            <p className="text-[11px] text-slate-500 flex items-center gap-1 font-medium">
+            <p className="text-[11px] text-on-surface-variant flex items-center gap-1 font-medium">
               {subtitle}
             </p>
           )}
@@ -264,7 +231,7 @@ export function KpiCard({
 
       {/* Action Footer Bar */}
       {actionLink && (
-        <div className="px-5 py-2.5 border-t border-slate-100 bg-slate-50/50 group-hover:bg-slate-50 transition-colors flex items-center justify-between text-xs relative z-10">
+        <div className="px-3 py-2.5 border-t border-slate-100 bg-slate-50/50 group-hover:bg-slate-50 transition-colors flex items-center justify-between text-xs relative z-10">
           <Link
             to={actionLink.href}
             className={cn('font-semibold flex items-center gap-1.5 transition-colors w-full justify-between', styles.link)}

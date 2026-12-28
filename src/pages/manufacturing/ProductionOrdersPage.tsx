@@ -160,7 +160,7 @@ export function ProductionOrdersPage() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-4 max-sm:[&>*:last-child]:col-span-2">
         <KpiCard
           title="Planned Production"
           category="Batch Schedule"
@@ -242,8 +242,8 @@ export function ProductionOrdersPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="register-scroll overflow-x-auto">
+            <table className="sales-register w-full text-left text-sm">
               <thead className="bg-background border-b border-outline-variant text-xs uppercase font-semibold text-on-surface-variant">
                 <tr>
                   <th className="py-3 px-4">Order #</th>
@@ -262,18 +262,18 @@ export function ProductionOrdersPage() {
                   const fg = order.product ?? order.bom?.finished_good
                   return (
                     <tr key={order.id} className="hover:bg-background/50 transition-colors">
-                      <td className="py-3 px-4 font-mono font-semibold text-primary">
+                      <td data-label="Order" className="py-3 px-4 font-mono font-semibold text-primary">
                         {order.order_number}
                       </td>
-                      <td className="py-3 px-4 text-on-surface-variant whitespace-nowrap">
+                      <td data-label="Planned date" className="py-3 px-4 text-on-surface-variant whitespace-nowrap">
                         {formatDate(order.planned_date)}
                       </td>
-                      <td className="py-3 px-4">
+                      <td data-label="Shift" className="py-3 px-4">
                         <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant">
                           {order.shift || 'General'}
                         </span>
                       </td>
-                      <td className="py-3 px-4">
+                      <td data-label="Product" className="py-3 px-4">
                         <div className="font-semibold text-on-surface">
                           {fg?.name || 'Finished Paver Block'}
                         </div>
@@ -281,20 +281,20 @@ export function ProductionOrdersPage() {
                           {fg?.sku || '—'} · {order.bom ? 'Template v' + order.bom.version : 'Custom mix'}
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-right font-medium text-on-surface-variant">
+                      <td data-label="Planned quantity" className="py-3 px-4 text-right font-medium text-on-surface-variant">
                         {formatNumber(order.planned_qty)} pcs
                       </td>
-                      <td className="py-3 px-4 text-right font-bold text-on-surface">
+                      <td data-label="Actual output" className="py-3 px-4 text-right font-bold text-on-surface">
                         {order.actual_qty ? `${formatNumber(order.actual_qty)} pcs` : '—'}
                       </td>
-                      <td className="py-3 px-4 text-xs text-on-surface-variant">
+                      <td data-label="Machine" className="py-3 px-4 text-xs text-on-surface-variant">
                         <div className="font-medium">{order.machine_used || 'Hydraulic Press'}</div>
                         <div className="text-outline">{order.mould_used || 'Standard Mould'}</div>
                       </td>
-                      <td className="py-3 px-4 text-center">
+                      <td data-label="Status" className="py-3 px-4 text-center">
                         <StatusBadge status={order.status} />
                       </td>
-                      <td className="py-3 px-4 text-center">
+                      <td data-label="" className="py-3 px-4 text-center">
                         {order.status === 'approved' && isManager ? (
                           <button
                             type="button"

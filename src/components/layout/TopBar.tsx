@@ -1,7 +1,7 @@
 import { Menu, Bell, LogOut, User } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useNavigate, Link } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cn } from '@/lib/cn'
 import { useNotifications } from '@/contexts/NotificationContext'
 import { NotificationCenter } from '@/components/notifications/NotificationCenter'
@@ -18,6 +18,18 @@ export function TopBar({ onMenuClick, title }: TopBarProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
 
+  useEffect(() => {
+    if (!dropdownOpen && !notifOpen) return
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDropdownOpen(false)
+        setNotifOpen(false)
+      }
+    }
+    window.addEventListener('keydown', dismiss)
+    return () => window.removeEventListener('keydown', dismiss)
+  }, [dropdownOpen, notifOpen])
+
   async function handleSignOut() {
     await signOut()
     navigate('/login')
@@ -27,6 +39,7 @@ export function TopBar({ onMenuClick, title }: TopBarProps) {
     <header className="h-16 glass sticky top-0 z-20 flex items-center justify-between px-4 lg:px-6 shrink-0 transition-shadow duration-200 hover:shadow-sm">
       <div className="flex items-center gap-4">
         <button
+          aria-label="Open menu"
           onClick={onMenuClick}
           className="lg:hidden p-2 hover:bg-surface-container rounded-lg transition-colors"
         >
@@ -62,6 +75,8 @@ export function TopBar({ onMenuClick, title }: TopBarProps) {
         {/* User menu */}
         <div className="relative">
           <button
+            aria-label="Account menu"
+            aria-expanded={dropdownOpen}
             onClick={() => setDropdownOpen(!dropdownOpen)}
             className="flex items-center gap-2 px-3 py-2 hover:bg-surface-container rounded-lg transition-colors"
           >

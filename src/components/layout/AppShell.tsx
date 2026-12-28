@@ -1,48 +1,51 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import { MobileBottomNav } from './MobileBottomNav'
 import { OfflineBanner } from '@/components/common/OfflineBanner'
-
-const pageVariants: any = {
-  initial: { opacity: 0, y: 12 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' } },
-  exit: { opacity: 0, y: -8, transition: { duration: 0.15, ease: 'easeIn' } },
-}
 
 export function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const location = useLocation()
 
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 64rem)')
+    const close = () => setSidebarOpen(false)
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        if (desktop.matches) setSidebarCollapsed(false)
+        else setSidebarOpen(true)
+        requestAnimationFrame(() => document.getElementById('module-search')?.focus())
+      }
+    }
+    desktop.addEventListener('change', close)
+    window.addEventListener('keydown', handleKey)
+    return () => {
+      desktop.removeEventListener('change', close)
+      window.removeEventListener('keydown', handleKey)
+    }
+  }, [])
+
   return (
-    <div className="flex h-screen bg-background overflow-hidden">
+    <div className="flex h-dvh bg-background overflow-hidden">
       <Sidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        collapsed={sidebarCollapsed}
+        collapsed={sidebarCollapsed && !sidebarOpen}
         onToggleCollapse={() => setSidebarCollapsed(c => !c)}
       />
 
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+      <div inert={sidebarOpen} className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <OfflineBanner />
         <TopBar onMenuClick={() => setSidebarOpen(true)} />
 
-        <main className="flex-1 overflow-y-auto">
-          <div className="p-4 lg:p-6 pb-20 md:pb-6 max-w-[1600px] mx-auto">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={location.pathname}
-                variants={pageVariants}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-              >
-                <Outlet />
-              </motion.div>
-            </AnimatePresence>
+        <main key={location.pathname} className="flex-1 overflow-y-auto">
+          <div className="p-3 lg:p-6 pb-24 md:pb-6 max-w-[1600px] mx-auto">
+            <Outlet />
           </div>
         </main>
 

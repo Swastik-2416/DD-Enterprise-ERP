@@ -176,7 +176,7 @@ export function QuotationsPage() {
       <SalesSync sales={sales} />
       <PageHeader
         title="Sales Quotations"
-        subtitle="Issue commercial rate estimates, paving technical proposals, contractor bids & track customer acceptances"
+        subtitle="Prepare quotes and convert them to orders, challans or invoices."
         icon={ShoppingBag}
         action={{
           label: 'Create Quotation',
@@ -189,7 +189,7 @@ export function QuotationsPage() {
       />
 
       {/* Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4">
         <KpiCard
           title="Total Quotations Issued"
           category="Estimates Issued"
@@ -245,24 +245,18 @@ export function QuotationsPage() {
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-          <span className="text-xs text-outline flex items-center gap-1 shrink-0">
-            <Filter className="h-3.5 w-3.5" /> Status:
-          </span>
-          {['all', 'draft', 'sent', 'accepted', 'converted', 'declined'].map(st => (
-            <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1 text-xs font-medium rounded-full uppercase whitespace-nowrap transition-colors ${
-                statusFilter === st
-                  ? 'bg-primary text-white'
-                  : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
-              }`}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
+        <label className="flex items-center gap-2 w-full sm:w-auto text-xs text-on-surface-variant">
+          <Filter className="h-4 w-4" /> Status
+          <select
+            value={statusFilter}
+            onChange={event => setStatusFilter(event.target.value)}
+            className="flex-1 rounded-lg border border-outline-variant bg-surface p-2 text-sm capitalize"
+          >
+            {['all', 'draft', 'sent', 'accepted', 'converted', 'declined'].map(st => (
+              <option key={st} value={st}>{st.replaceAll('_', ' ').replace('pod', 'POD')}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {/* Table */}
@@ -285,7 +279,7 @@ export function QuotationsPage() {
             }}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="register-scroll overflow-x-auto">
             <table className="sales-register w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="border-b border-outline-variant bg-surface-container/50 text-xs font-semibold text-outline uppercase tracking-wider">
@@ -305,7 +299,7 @@ export function QuotationsPage() {
                   return (
                   <tr key={quote.id} className="hover:bg-surface-container/30 transition-colors">
                     {/* Quote No */}
-                    <td className="py-3 px-4">
+                    <td data-label="Quote" className="py-3 px-4">
                       <div className="font-semibold text-primary font-mono">{quote.quote_number}</div>
                       <div className="text-xs text-outline flex items-center gap-1 mt-0.5">
                         <Calendar className="h-3 w-3" />
@@ -317,7 +311,7 @@ export function QuotationsPage() {
                     </td>
 
                     {/* Client & Project */}
-                    <td className="py-3 px-4 max-w-48 2xl:max-w-xs">
+                    <td data-label="Client" className="py-3 px-4 max-w-48 2xl:max-w-xs">
                       <div className="font-semibold text-on-surface truncate">{quote.customer_name}</div>
                       {quote.project_name && (
                         <div className="text-xs text-outline truncate mt-0.5 font-medium">
@@ -332,7 +326,7 @@ export function QuotationsPage() {
                     </td>
 
                     {/* Products */}
-                    <td className="py-3 px-4 max-w-48 2xl:max-w-xs">
+                    <td data-label="Products" className="py-3 px-4 max-w-48 2xl:max-w-xs">
                       <div className="text-xs text-on-surface truncate">
                         {quote.lines.map(l => `${l.item_name} (${l.qty} ${l.item_unit})`).join(', ')}
                       </div>
@@ -343,7 +337,7 @@ export function QuotationsPage() {
                     </td>
 
                     {/* Terms */}
-                    <td className="hidden 2xl:table-cell py-3 px-4">
+                    <td data-label="Terms" className="hidden 2xl:table-cell py-3 px-4">
                       <div className="text-xs text-on-surface">
                         <span className="font-semibold">Freight: </span>{quote.freight_terms}
                       </div>
@@ -353,7 +347,7 @@ export function QuotationsPage() {
                     </td>
 
                     {/* Value */}
-                    <td className="py-3 px-4 text-right">
+                    <td data-label="Quoted value" className="py-3 px-4 text-right">
                       <div className="font-bold text-on-surface font-mono">
                         {formatCurrency(quote.total_amount)}
                       </div>
@@ -361,7 +355,7 @@ export function QuotationsPage() {
                     </td>
 
                     {/* Status */}
-                    <td className="py-3 px-4 text-center">
+                    <td data-label="Status" className="py-3 px-4 text-center">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wider ${
                         quote.status === 'accepted' || quote.status === 'converted'
                           ? 'bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300'
@@ -376,7 +370,7 @@ export function QuotationsPage() {
                     </td>
 
                     {/* Actions */}
-                    <td className="py-3 px-4 text-right">
+                    <td data-label="" className="py-3 px-4 text-right">
                       <div className="flex flex-wrap min-w-40 max-w-56 items-center justify-end gap-1.5">
                         <button
                           type="button"
@@ -1217,8 +1211,8 @@ function QuotationFormModal({
             </div>
 
             <div className="border border-outline-variant rounded-xl overflow-hidden shadow-xs">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+              <div className="register-scroll overflow-x-auto">
+                <table className="sales-register entry-lines w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-outline-variant bg-surface-container/60 text-outline font-semibold uppercase">
                       <th className="py-2.5 px-3">Product Description</th>
@@ -1233,8 +1227,8 @@ function QuotationFormModal({
                   <tbody className="divide-y divide-outline-variant">
                     {lines.map((line, idx) => (
                       <tr key={line.id} className="hover:bg-surface-container/20">
-                        <td className="py-2.5 px-3">
-                          <select
+                        <td data-label="Product Description" className="py-2.5 px-3">
+                          <select aria-label="Product Description"
                             required
                             value={line.item_id}
                             onChange={e => handleSelectItem(line.id, e.target.value)}
@@ -1247,7 +1241,7 @@ function QuotationFormModal({
                               </option>
                             ))}
                           </select>
-                          <input
+                          <input aria-label="Product specifications"
                             type="text"
                             placeholder="Specifications e.g. M-35 Grade Heavy Duty (optional)"
                             value={line.remarks || ''}
@@ -1256,12 +1250,12 @@ function QuotationFormModal({
                           />
                         </td>
 
-                        <td className="py-2.5 px-2 text-center font-semibold text-outline">
+                        <td data-label="Unit" className="py-2.5 px-2 text-center font-semibold text-outline">
                           {line.item_unit}
                         </td>
 
-                        <td className="py-2.5 px-2 text-right">
-                          <input
+                        <td data-label="Quantity" className="py-2.5 px-2 text-right">
+                          <input aria-label="Quantity"
                             type="number"
                             min="1"
                             required
@@ -1271,8 +1265,8 @@ function QuotationFormModal({
                           />
                         </td>
 
-                        <td className="py-2.5 px-2 text-right">
-                          <input
+                        <td data-label="Rate (₹)" className="py-2.5 px-2 text-right">
+                          <input aria-label="Rate (₹)"
                             type="number"
                             step="any"
                             min="0"
@@ -1283,8 +1277,8 @@ function QuotationFormModal({
                           />
                         </td>
 
-                        <td className="py-2.5 px-2 text-center">
-                          <select
+                        <td data-label="GST %" className="py-2.5 px-2 text-center">
+                          <select aria-label="GST %"
                             value={line.gst_rate}
                             onChange={e => updateLine(line.id, 'gst_rate', Number(e.target.value))}
                             className="px-1.5 py-1.5 text-xs border border-outline-variant rounded-md bg-surface text-center font-mono"
@@ -1297,12 +1291,12 @@ function QuotationFormModal({
                           </select>
                         </td>
 
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-on-surface">
+                        <td data-label="Total (₹)" className="py-2.5 px-3 text-right font-mono font-bold text-on-surface">
                           ₹{Number(line.total_amount).toFixed(2)}
                         </td>
 
-                        <td className="py-2.5 px-2 text-center">
-                          <button
+                        <td data-label="" className="py-2.5 px-2 text-center">
+                          <button aria-label="Remove line"
                             type="button"
                             onClick={() => removeLine(line.id)}
                             className="text-error/70 hover:text-error p-1 hover:bg-error-container/20 rounded transition-colors"

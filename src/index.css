@@ -125,13 +125,73 @@ table { font-variant-numeric: tabular-nums; }
   overflow: hidden;
 }
 
-.sales-register :is(th,td):last-child {
-  position: sticky;
-  right: 0;
-  background: var(--color-surface);
-  border-left: 1px solid var(--color-outline-variant);
+.register-scroll { container-type: inline-size; }
+.sales-register:not(.entry-lines) :is(th, td) { padding: .75rem .55rem; }
+.sales-register .truncate {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.sales-register th:last-child { background: var(--color-background); }
-@media (max-width: 640px) {
-  .sales-register :is(th,td):last-child { position: static; }
+.sales-register td:last-child > div { flex-wrap: wrap; }
+.sales-register .select-all-label { display: none; }
+
+@container (width < 54rem) {
+  .sales-register, .sales-register tbody { display: block; }
+  .sales-register thead:not(.bulk-select),
+  .sales-register .bulk-select th:not(:first-child) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+  }
+  .sales-register .bulk-select th:first-child {
+    display: flex;
+    width: max-content;
+    gap: .5rem;
+    align-items: center;
+    padding-inline: 1rem;
+  }
+  .sales-register .select-all-label { display: inline; }
+  .sales-register tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem;
+    padding: 1rem;
+    border-bottom: 2px solid var(--color-outline-variant);
+  }
+  .sales-register tbody td {
+    padding: 0;
+    max-width: none;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sales-register td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: .2rem;
+    font: 600 .6875rem/1.4 var(--font-sans);
+    color: var(--color-on-surface-variant);
+  }
+  .sales-register td:last-child::before { display: none; }
+  .sales-register td:last-child {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--color-outline-variant);
+    padding-top: .5rem;
+  }
+  .sales-register td > .flex { justify-content: flex-start; flex-wrap: wrap; }
+  .entry-lines td:first-child { grid-column: 1 / -1; }
+  .entry-lines td:last-child {
+    grid-column: auto;
+    padding: 0;
+    border: 0;
+    text-align: right;
+  }
+  .entry-lines :is(input, select) { min-height: 2.5rem; max-width: 100%; }
+  .sales-register td:last-child button { min-height: 2.5rem; min-width: 2.5rem; }
+}
+
+@container (30rem <= width < 54rem) {
+  .sales-register tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

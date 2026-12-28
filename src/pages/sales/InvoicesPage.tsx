@@ -376,7 +376,7 @@ export function InvoicesPage() {
       />
 
       {/* Summary KPI row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4">
         <KpiCard
           title="Total Sales Invoiced"
           category="Gross Turnover"
@@ -482,8 +482,8 @@ export function InvoicesPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="register-scroll overflow-x-auto">
+            <table className="sales-register w-full text-left text-sm">
               <thead className="bg-background border-b border-outline-variant text-xs uppercase font-semibold text-on-surface-variant">
                 <tr>
                   <th className="py-3 px-4">Invoice #</th>
@@ -503,10 +503,10 @@ export function InvoicesPage() {
                   const balance = Math.max(0, (Number(inv.total_amount) || 0) - (Number(inv.paid_amount) || 0))
                   return (
                     <tr key={inv.id} className="hover:bg-background/50 transition-colors">
-                      <td className="py-3 px-4 font-mono font-semibold text-primary">
+                      <td data-label="Invoice" className="py-3 px-4 font-mono font-semibold text-primary">
                         {inv.invoice_number}
                       </td>
-                      <td className="py-3 px-4">
+                      <td data-label="Type" className="py-3 px-4">
                         <span
                           className={cn(
                             'text-xs font-semibold px-2 py-0.5 rounded-full uppercase',
@@ -520,10 +520,10 @@ export function InvoicesPage() {
                           {inv.type === 'gst' ? 'GST' : inv.type}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-on-surface-variant whitespace-nowrap">
+                      <td data-label="Date" className="py-3 px-4 text-on-surface-variant whitespace-nowrap">
                         {formatDate(inv.date)}
                       </td>
-                      <td className="py-3 px-4">
+                      <td data-label="Customer" className="py-3 px-4">
                         <div className="font-semibold text-on-surface">
                           {inv.customer?.name ?? 'Unknown Customer'}
                         </div>
@@ -531,26 +531,26 @@ export function InvoicesPage() {
                           {inv.customer?.gstin || 'Unregistered Buyer'}
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-right font-medium text-on-surface-variant">
+                      <td data-label="Taxable" className="py-3 px-4 text-right font-medium text-on-surface-variant">
                         {formatCurrency(inv.taxable_amount)}
                       </td>
-                      <td className="py-3 px-4 text-right text-on-surface-variant">
+                      <td data-label="GST" className="py-3 px-4 text-right text-on-surface-variant">
                         {formatCurrency(inv.cgst_amount + inv.sgst_amount)}
                       </td>
-                      <td className="py-3 px-4 text-right font-bold text-on-surface">
+                      <td data-label="Total" className="py-3 px-4 text-right font-bold text-on-surface">
                         {formatCurrency(inv.total_amount)}
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td data-label="Balance due" className="py-3 px-4 text-right">
                         {balance === 0 ? (
                           <span className="text-xs text-emerald-600 font-semibold">Fully Paid</span>
                         ) : (
                           <span className="font-bold text-amber-600">{formatCurrency(balance)}</span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-center">
+                      <td data-label="Status" className="py-3 px-4 text-center">
                         <StatusBadge status={inv.status} />
                       </td>
-                      <td className="py-3 px-4 text-center">
+                      <td data-label="" className="py-3 px-4 text-center">
                         <button
                           type="button"
                           onClick={() => setSelectedInvoice(inv)}
@@ -1045,8 +1045,8 @@ function CreateSalesInvoiceModal({
               </button>
             </div>
 
-            <div className="border border-outline-variant rounded-xl overflow-x-auto bg-background/50">
-              <table className="w-full min-w-[630px] text-left text-xs">
+            <div className="border border-outline-variant rounded-xl register-scroll overflow-x-auto bg-background/50">
+              <table className="sales-register entry-lines w-full text-left text-xs">
                 <thead className="bg-background border-b border-outline-variant font-semibold text-on-surface-variant">
                   <tr>
                     <th className="py-2.5 px-3">Product (Finished Good)</th>
@@ -1068,8 +1068,8 @@ function CreateSalesInvoiceModal({
                     const origin = source?.lines.find(l => l.id === line.id)
                     return (
                       <tr key={line.id} className="hover:bg-background/40">
-                        <td className="p-2">
-                          <select
+                        <td data-label="Product (Finished Good)" className="p-2">
+                          <select aria-label="Product (Finished Good)"
                             disabled={!!source} value={line.item_id}
                             onChange={e => handleLineChange(idx, 'item_id', e.target.value)}
                             required
@@ -1084,7 +1084,7 @@ function CreateSalesInvoiceModal({
                           </select>
                           {origin && <div className="text-xs text-outline mt-1">{origin.ref} · Remaining {origin.qty} {origin.unit}</div>}
                         </td>
-                        <td className="p-2">
+                        <td data-label="Quantity" className="p-2">
                           <input
                             type="number"
                             aria-label={'Invoice quantity for ' + line.description}
@@ -1102,8 +1102,8 @@ function CreateSalesInvoiceModal({
                             className="w-full px-2 py-1.5 text-xs text-right bg-surface border border-outline-variant rounded-md focus:ring-1 focus:ring-primary"
                           />
                         </td>
-                        <td className="p-2">
-                          <input
+                        <td data-label="Rate (₹)" className="p-2">
+                          <input aria-label="Rate (₹)"
                             type="number"
                             step="0.01"
                             min="0"
@@ -1120,8 +1120,8 @@ function CreateSalesInvoiceModal({
                           />
                         </td>
                         {type === 'gst' && (
-                          <td className="p-2">
-                            <select
+                          <td data-label="GST %" className="p-2">
+                            <select aria-label="GST %"
                               value={line.gst_rate}
                               onChange={e =>
                                 handleLineChange(idx, 'gst_rate', Number(e.target.value))
@@ -1136,11 +1136,11 @@ function CreateSalesInvoiceModal({
                             </select>
                           </td>
                         )}
-                        <td className="p-2 text-right font-bold text-on-surface">
+                        <td data-label="Line Total" className="p-2 text-right font-bold text-on-surface">
                           {formatCurrency(total)}
                         </td>
-                        <td className="p-2 text-center">
-                          <button
+                        <td data-label="" className="p-2 text-center">
+                          <button aria-label="Remove line"
                             type="button"
                             onClick={() => handleRemoveLine(idx)}
                             disabled={lines.length === 1}

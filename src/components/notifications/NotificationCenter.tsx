@@ -73,7 +73,7 @@ export function NotificationCenter({ isOpen, onClose }: NotificationCenterProps)
       <div className="fixed inset-0 z-40 bg-black/20 backdrop-blur-2xs" onClick={onClose} />
 
       {/* Popover / Panel */}
-      <div className="absolute right-0 top-full mt-2 w-96 max-w-[calc(100vw-2rem)] bg-surface rounded-2xl shadow-2xl border border-outline-variant z-50 overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="fixed top-16 right-4 sm:absolute sm:right-0 sm:top-full mt-2 w-96 max-w-[calc(100vw-2rem)] bg-surface rounded-2xl shadow-2xl border border-outline-variant z-50 overflow-hidden flex flex-col max-h-[85vh]">
         {/* Panel Header */}
         <div className="px-4 py-3.5 border-b border-outline-variant bg-surface-container/40 flex items-center justify-between">
           <div className="flex items-center gap-2">

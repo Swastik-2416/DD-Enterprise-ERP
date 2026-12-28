@@ -454,7 +454,7 @@ export function SalesOrdersPage() {
       />
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4">
         <KpiCard
           title="Total Sales Orders"
           category="Order Pipeline"
@@ -510,24 +510,18 @@ export function SalesOrdersPage() {
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-          <span className="text-xs text-outline flex items-center gap-1 shrink-0">
-            <Filter className="h-3.5 w-3.5" /> Status:
-          </span>
-          {['all', 'confirmed', 'in_production', 'ready_for_dispatch', 'partially_dispatched', 'fulfilled', 'cancelled'].map(st => (
-            <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1 text-xs font-medium rounded-full uppercase whitespace-nowrap transition-colors ${
-                statusFilter === st
-                  ? 'bg-primary text-white'
-                  : 'bg-surface-variant text-outline hover:text-on-surface'
-              }`}
-            >
-              {st.replace(/_/g, ' ')}
-            </button>
-          ))}
-        </div>
+        <label className="flex items-center gap-2 w-full sm:w-auto text-xs text-on-surface-variant">
+          <Filter className="h-4 w-4" /> Status
+          <select
+            value={statusFilter}
+            onChange={event => setStatusFilter(event.target.value)}
+            className="flex-1 rounded-lg border border-outline-variant bg-surface p-2 text-sm capitalize"
+          >
+            {['all', 'confirmed', 'in_production', 'ready_for_dispatch', 'partially_dispatched', 'fulfilled', 'cancelled'].map(st => (
+              <option key={st} value={st}>{st.replaceAll('_', ' ').replace('pod', 'POD')}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {/* Orders Table */}
@@ -547,7 +541,7 @@ export function SalesOrdersPage() {
         />
       ) : (
         <div className="bg-surface rounded-xl border border-outline-variant shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="register-scroll overflow-x-auto">
             <table className="sales-register w-full text-sm text-left">
               <thead className="bg-surface-variant/40 text-xs uppercase font-semibold text-outline border-b border-outline-variant">
                 <tr>
@@ -565,7 +559,7 @@ export function SalesOrdersPage() {
                   return (
                     <tr key={order.id} className="hover:bg-surface-variant/20 transition-colors">
                       {/* Order & Date */}
-                      <td className="px-4 py-3 align-top">
+                      <td data-label="Order" className="px-4 py-3 align-top">
                         <div className="font-semibold text-primary font-mono text-xs sm:text-sm">
                           {order.order_number}
                         </div>
@@ -586,7 +580,7 @@ export function SalesOrdersPage() {
                       </td>
 
                       {/* Customer & Site */}
-                      <td className="px-4 py-3 align-top max-w-xs">
+                      <td data-label="Customer" className="px-4 py-3 align-top max-w-xs">
                         <div className="font-medium text-on-surface">
                           {order.customer_name}
                         </div>
@@ -605,7 +599,7 @@ export function SalesOrdersPage() {
                       </td>
 
                       {/* Line Items */}
-                      <td className="px-4 py-3 align-top">
+                      <td data-label="Items" className="px-4 py-3 align-top">
                         {order.lines.map(line => (
                           <div key={line.id} className="mb-2">
                             <div className="font-medium text-on-surface text-xs">
@@ -644,7 +638,7 @@ export function SalesOrdersPage() {
                       </td>
 
                       {/* Order Value */}
-                      <td className="px-4 py-3 align-top text-right font-mono">
+                      <td data-label="Order value" className="px-4 py-3 align-top text-right font-mono">
                         <div className="font-bold text-on-surface text-sm">
                           ₹{order.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </div>
@@ -657,7 +651,7 @@ export function SalesOrdersPage() {
                       </td>
 
                       {/* Advance / Balance */}
-                      <td className="px-4 py-3 align-top text-right font-mono">
+                      <td data-label="Advance / Balance" className="px-4 py-3 align-top text-right font-mono">
                         <div className="flex items-center justify-end gap-1 text-emerald-700 font-semibold text-xs">
                           <span>Adv: ₹{order.advance_received.toLocaleString('en-IN')}</span>
                           <button
@@ -679,7 +673,7 @@ export function SalesOrdersPage() {
                       </td>
 
                       {/* Status */}
-                      <td className="px-4 py-3 align-top text-center">
+                      <td data-label="Status" className="px-4 py-3 align-top text-center">
                         <div className="flex flex-col items-center gap-1">
                           {renderStatusBadge(order.status)}
                           <select
@@ -699,7 +693,7 @@ export function SalesOrdersPage() {
                       </td>
 
                       {/* Actions */}
-                      <td className="px-4 py-3 align-top text-right">
+                      <td data-label="" className="px-4 py-3 align-top text-right">
                         <div className="flex items-center justify-end gap-1">
                           {/* Print / Preview */}
                           <button

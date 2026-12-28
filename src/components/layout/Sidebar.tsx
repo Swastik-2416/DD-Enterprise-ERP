@@ -126,13 +126,13 @@ const NAV_SECTIONS: NavSection[] = [
   },
 ]
 
-function NavGroup({ item, depth = 0, collapsed }: { item: NavItem; depth?: number; collapsed: boolean }) {
+function NavGroup({ item, depth = 0, collapsed, searching, onExpand }: { item: NavItem; depth?: number; collapsed: boolean; searching: boolean; onExpand: () => void }) {
   const location = useLocation()
   const hasActiveChild = item.children?.some(c =>
     c.path ? location.pathname === c.path || (c.path !== '/' && location.pathname.startsWith(c.path)) : false
   )
-  const [open, setOpen] = useState(hasActiveChild ?? false)
-  const contentRef = React.useRef<HTMLDivElement>(null)
+  const [expanded, setOpen] = useState(hasActiveChild ?? false)
+  const open = searching || expanded
 
   React.useEffect(() => {
     if (hasActiveChild) setOpen(true)
@@ -150,7 +150,7 @@ function NavGroup({ item, depth = 0, collapsed }: { item: NavItem; depth?: numbe
               'relative flex items-center justify-center p-2.5 rounded-xl transition-all duration-200 group',
               isActive
                 ? 'bg-blue-50 text-blue-600'
-                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                : 'text-slate-600 hover:text-slate-800 hover:bg-slate-100'
             )
           }
         >
@@ -211,47 +211,23 @@ function NavGroup({ item, depth = 0, collapsed }: { item: NavItem; depth?: numbe
 
   if (collapsed) {
     return (
-      <div className="relative group/parent">
-        <button
-          title={item.label}
-          className={cn(
-            'w-full flex items-center justify-center p-2.5 rounded-xl transition-all duration-200',
-            hasActiveChild
-              ? 'bg-blue-50 text-blue-500'
-              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
-          )}
-        >
-          <item.icon className="h-4 w-4 shrink-0" />
-        </button>
-        <div className="absolute left-full top-0 ml-2 z-50 hidden group-hover/parent:block">
-          <div className="bg-white border border-slate-200 shadow-xl rounded-xl py-1.5 min-w-[168px]">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 pb-1 pt-0.5">{item.label}</p>
-            {item.children?.map(child => {
-              const isChildActive = child.path ? location.pathname === child.path || (child.path !== '/' && location.pathname.startsWith(child.path)) : false
-              return (
-                <NavLink
-                  key={child.label}
-                  to={child.path || '#'}
-                  className={cn(
-                    'flex items-center gap-2 px-3 py-1.5 text-xs transition-colors',
-                    isChildActive ? 'bg-blue-50 text-blue-600 font-medium' : 'text-slate-600 hover:bg-slate-50'
-                  )}
-                >
-                  <child.icon className="h-3 w-3 shrink-0" />
-                  {child.label}
-                </NavLink>
-              )
-            })}
-          </div>
-        </div>
-      </div>
+      <button
+        title={item.label}
+        onClick={() => { setOpen(true); onExpand() }}
+        className={cn('w-full flex justify-center p-2.5 rounded-xl',
+          hasActiveChild ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100')}
+      >
+        <item.icon className="h-4 w-4" />
+      </button>
     )
   }
 
   return (
     <div className="relative">
       <button
-        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-disabled={searching}
+        onClick={() => { if (!searching) setOpen(!open) }}
         className={cn(
           'w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-all duration-200 group text-left',
           hasActiveChild
@@ -278,7 +254,7 @@ function NavGroup({ item, depth = 0, collapsed }: { item: NavItem; depth?: numbe
 
       {/* Connected Tree Submenu */}
       <div
-        ref={contentRef}
+        inert={!open}
         style={{ maxHeight: open ? `${(item.children?.length || 0) * 44 + 40}px` : '0px' }}
         className="overflow-hidden transition-all duration-300 ease-in-out pl-4 ml-3 border-l border-slate-200 mt-1 space-y-1"
       >
@@ -292,7 +268,7 @@ function NavGroup({ item, depth = 0, collapsed }: { item: NavItem; depth?: numbe
                 'relative flex items-center gap-2.5 px-3 py-1.5 text-xs rounded-lg transition-all duration-150',
                 isChildActive
                   ? 'bg-blue-50 text-blue-600 font-medium'
-                  : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                  : 'text-slate-600 hover:text-slate-800 hover:bg-slate-100'
               )}
             >
               <span className={cn(
@@ -324,7 +300,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: SidebarP
 
   const filteredSections = useMemo(() => {
     if (!searchQuery.trim()) return NAV_SECTIONS
-    const q = searchQuery.toLowerCase()
+    const q = searchQuery.trim().toLowerCase()
     return NAV_SECTIONS.map(section => {
       const matchedItems = section.items.reduce<NavItem[]>((acc, item) => {
         if (item.label.toLowerCase().includes(q)) {
@@ -349,12 +325,18 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: SidebarP
       )}
 
       <aside
+        onClick={event => {
+          if ((event.target as Element).closest('a')) {
+            setSearchQuery('')
+            onClose()
+          }
+        }}
         className={cn(
           'fixed top-0 left-0 h-full z-40 flex flex-col select-none',
           'bg-surface border-r border-outline-variant shadow-sm',
           'transition-[width,transform] duration-300 ease-in-out',
           collapsed ? 'w-[64px]' : 'w-[264px]',
-          open ? 'translate-x-0' : '-translate-x-full',
+          open ? 'translate-x-0' : '-translate-x-full invisible lg:visible',
           'lg:translate-x-0 lg:static lg:z-auto'
         )}
       >
@@ -379,7 +361,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: SidebarP
                   />
                 </div>
               ) : (
-                <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-md shadow-blue-100 ring-1 ring-blue-200">
+                <div className="h-9 w-9 rounded-xl bg-primary flex items-center justify-center shrink-0 shadow-md shadow-blue-100 ring-1 ring-blue-200">
                   <Factory className="h-4 w-4 text-white" />
                 </div>
               )}
@@ -396,8 +378,8 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: SidebarP
             <div className={cn('flex items-center', collapsed ? 'justify-center' : 'gap-1 shrink-0')}>
               {/* Desktop collapse toggle */}
               <button
-                onClick={onToggleCollapse}
-                className="hidden lg:flex p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors"
+                onClick={() => { setSearchQuery(''); onToggleCollapse() }}
+                className="hidden lg:flex p-1.5 text-slate-600 hover:text-slate-800 hover:bg-slate-200 rounded-lg transition-colors"
                 title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               >
                 {collapsed
@@ -407,8 +389,9 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: SidebarP
               </button>
               {/* Mobile close */}
               <button
+                aria-label="Close menu"
                 onClick={onClose}
-                className="lg:hidden p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors"
+                className="lg:hidden p-1.5 text-slate-600 hover:text-slate-800 hover:bg-slate-200 rounded-lg transition-colors"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -420,14 +403,17 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: SidebarP
             <div className="relative mt-3">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               <input
+                id="module-search"
+                aria-label="Search modules"
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Jump to module..."
-                className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-300/50 transition-all"
+                className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-700 placeholder:text-slate-500 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-300/50 transition-all"
               />
               {searchQuery ? (
                 <button
+                  aria-label="Clear module search"
                   onClick={() => setSearchQuery('')}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                 >
@@ -457,7 +443,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: SidebarP
               }
               <div className="space-y-0.5">
                 {section.items.map(item => (
-                  <NavGroup key={item.label} item={item} collapsed={collapsed} />
+                  <NavGroup key={item.label} item={item} collapsed={collapsed} searching={!!searchQuery.trim()} onExpand={onToggleCollapse} />
                 ))}
               </div>
             </div>
