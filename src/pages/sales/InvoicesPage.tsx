@@ -1,3 +1,7 @@
+import { Link } from 'react-router-dom'
+import { available, type Bill } from '@/lib/workflows'
+import type { DeliveryChallanRecord } from '@/types/transport.types'
+import type { QuotationRecord } from '@/types/sales.types'
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -19,6 +23,7 @@ import { DEFAULT_WAREHOUSE_ID, GST_RATES } from '@/lib/constants'
 import type { Invoice, InvoiceLine, Customer, Item, DocumentStatus, InvoiceType } from '@/types/database.types'
 
 interface InvoiceWithCustomer extends Invoice {
+  allocations?: Bill['allocations']
   customer: Customer
 }
 
@@ -37,21 +42,23 @@ interface SalesInvoiceFormLine {
 
 // ─── Data Hooks ─────────────────────────────────────────────────────────────
 
-function useInvoices(companyId: string) {
+export function useInvoices(companyId: string) {
   return useQuery({
     queryKey: ['sales_invoices', companyId],
+    staleTime: 0,
+    refetchInterval: 12000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('invoices')
-        .select(`
-          *,
-          customer:customers(id, name, gstin, phone, address, city, state)
-        `)
-        .eq('company_id', companyId)
-        .order('date', { ascending: false })
-
-      if (error) throw error
-      return (data || []) as InvoiceWithCustomer[]
+      const invoices: InvoiceWithCustomer[] = []
+      for (;;) {
+        const { data, error } = await supabase.from('invoices')
+          .select('*,customer:customers(id, name, gstin, phone, address, city, state)')
+          .eq('company_id', companyId)
+          .order('date', { ascending: false }).order('id')
+          .range(invoices.length,invoices.length + 499)
+        if (error) throw error
+        invoices.push(...data as InvoiceWithCustomer[])
+        if (data.length < 500) return invoices
+      }
     },
     enabled: !!companyId,
   })
@@ -351,6 +358,7 @@ export function InvoicesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        actions={<Link className="doc-action" to="/sales/delivery-challans">Invoice from challans</Link>}
         title="Sales Invoices"
         subtitle="Manage GST tax invoices, paver block dispatches, customer billing, and receivables"
         action={
@@ -618,7 +626,44 @@ export function InvoicesPage() {
 
 // ─── Create Sales Invoice Modal ─────────────────────────────────────────────
 
+type InvoiceSource = {
+  customer: string
+  name: string
+  site?: string
+  ref: string
+  lines: ReturnType<typeof available>
+  vehicle?: string
+}
+
+export function LinkedInvoice({ docs, bills, challans = [], onClose }: {
+  docs: (DeliveryChallanRecord | QuotationRecord)[]
+  bills: Bill[]
+  challans?: DeliveryChallanRecord[]
+  onClose: () => void
+}) {
+  const { user } = useAuth()
+  const companyId = user?.company_id || ''
+  const queryClient = useQueryClient()
+  const customers = useCustomers(companyId)
+  const items = useItems(companyId)
+  const [source] = useState(() => ({
+    customer: docs[0].customer_id || '',
+    name: docs[0].customer_name,
+    site: [...new Set(docs.map(d => d.site_address).filter(Boolean))].join(', '),
+    ref: docs.map(d => 'quote_number' in d ? d.quote_number : d.challan_number).join(', '),
+    vehicle: docs.map(d => 'vehicle_number' in d ? d.vehicle_number : '').filter(Boolean).join(', '),
+    lines: docs.flatMap(d => available(d,bills,challans)),
+  }))
+  return <CreateSalesInvoiceModal companyId={companyId} userId={user?.id || ''}
+    existingInvoiceCount={bills.length} source={source} customers={customers.data || []}
+    items={items.data || []} onClose={onClose} onSuccess={() => {
+      queryClient.invalidateQueries({queryKey:['sales_invoices',companyId]})
+      onClose()
+    }} />
+}
+
 interface CreateSalesInvoiceModalProps {
+  source?: InvoiceSource
   companyId: string
   userId: string
   existingInvoiceCount: number
@@ -629,6 +674,7 @@ interface CreateSalesInvoiceModalProps {
 }
 
 function CreateSalesInvoiceModal({
+  source,
   companyId,
   userId,
   existingInvoiceCount,
@@ -637,14 +683,14 @@ function CreateSalesInvoiceModal({
   onClose,
   onSuccess,
 }: CreateSalesInvoiceModalProps) {
-  const [customerId, setCustomerId] = useState(customers[0]?.id || '')
+  const [customerId, setCustomerId] = useState(source?.customer ?? customers[0]?.id ?? '')
   const [type, setType] = useState<InvoiceType>('gst')
   const [date, setDate] = useState(new Date().toISOString().split('T')[0])
   const [dueDate, setDueDate] = useState('')
-  const [vehicleNumber, setVehicleNumber] = useState('')
+  const [vehicleNumber, setVehicleNumber] = useState(source?.vehicle || '')
   const [lrNumber, setLrNumber] = useState('')
   const [ewayNumber, setEwayNumber] = useState('')
-  const [notes, setNotes] = useState('')
+  const [notes, setNotes] = useState(source?.site || '')
 
   // Sequence generator
   const now = new Date()
@@ -659,7 +705,7 @@ function CreateSalesInvoiceModal({
   const finishedGoods = items.filter(i => i.type === 'finished_good')
   const defaultItem = finishedGoods[0] || items[0]
 
-  const [lines, setLines] = useState<SalesInvoiceFormLine[]>([
+  const [lines, setLines] = useState<SalesInvoiceFormLine[]>(source?.lines ?? [
     {
       id: 'l-1',
       item_id: defaultItem?.id || '',
@@ -682,7 +728,7 @@ function CreateSalesInvoiceModal({
         description: item?.name || '',
         qty: 500,
         rate: item?.selling_rate || 28,
-        gst_rate: type === 'gst' ? (item?.gst_rate || 18) : 0,
+        gst_rate: type === 'gst' ? (item?.gst_rate ?? 18) : 0,
       },
     ])
   }
@@ -727,6 +773,10 @@ function CreateSalesInvoiceModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
+    if (source && (!customers.some(c => c.id === customerId) || lines.some(l => !items.some(i => i.id === l.item_id)))) {
+      toast.error('Use a registered customer and active products to create an invoice.')
+      return
+    }
     if (!customerId) {
       toast.error('Please select a customer')
       return
@@ -739,6 +789,10 @@ function CreateSalesInvoiceModal({
 
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i]
+      if (source && Number(l.qty) > (source.lines.find(row => row.id === l.id)?.qty ?? 0)) {
+        toast.error('Quantity exceeds the remaining balance')
+        return
+      }
       if (!l.item_id) {
         toast.error(`Please select an item on line ${i + 1}`)
         return
@@ -757,15 +811,14 @@ function CreateSalesInvoiceModal({
     try {
       // 1. Insert invoice header
       const combinedNotes = [
+        source ? 'From ' + source.ref : null,
         vehicleNumber.trim() ? `Vehicle: ${vehicleNumber.trim()}` : null,
         lrNumber.trim() ? `LR: ${lrNumber.trim()}` : null,
         ewayNumber.trim() ? `Eway: ${ewayNumber.trim()}` : null,
         notes.trim() || null,
       ].filter(Boolean).join(' | ')
 
-      const { data: newInvoice, error: invErr } = await (supabase
-        .from('invoices') as any)
-        .insert({
+      const header = {
           company_id: companyId,
           invoice_number: invoiceNumber.trim(),
           type: type,
@@ -780,11 +833,7 @@ function CreateSalesInvoiceModal({
           status: 'draft',
           notes: combinedNotes || null,
           created_by: userId,
-        })
-        .select()
-        .single()
-
-      if (invErr) throw invErr
+      }
 
       // 2. Insert lines
       const linesToInsert = lines.map(l => {
@@ -793,7 +842,7 @@ function CreateSalesInvoiceModal({
         const taxable = q * r
         const tax = type === 'gst' ? taxable * (l.gst_rate / 100) : 0
         return {
-          invoice_id: newInvoice.id,
+          ...(source && {source_key:l.id, available_qty:source.lines.find(row => row.id === l.id)?.qty}),
           item_id: l.item_id,
           description: l.description.trim() || null,
           qty: q,
@@ -806,10 +855,19 @@ function CreateSalesInvoiceModal({
         }
       })
 
-      const { error: lineErr } = await (supabase.from('invoice_lines') as any)
-        .insert(linesToInsert)
-
-      if (lineErr) throw lineErr
+      if (source) {
+        const { error } = await (supabase as any).rpc('convert_sales_document', {
+          header, entries: linesToInsert,
+          previous: source.lines.map(l => ({key:l.id, used: l.used})),
+        })
+        if (error) throw error
+      } else {
+        const { data, error } = await (supabase.from('invoices') as any).insert(header).select().single()
+        if (error) throw error
+        const { error: lineError } = await (supabase.from('invoice_lines') as any)
+          .insert(linesToInsert.map(l => ({...l, invoice_id:data.id})))
+        if (lineError) throw lineError
+      }
 
       toast.success('Sales invoice draft created successfully')
       onSuccess()
@@ -821,18 +879,18 @@ function CreateSalesInvoiceModal({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div className="bg-surface rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-outline-variant my-8">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
+      <div className="bg-surface rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-outline-variant my-8">
         <div className="flex items-center justify-between p-5 border-b border-outline-variant sticky top-0 bg-surface z-10">
           <div>
             <h2 className="text-lg font-bold text-on-surface">Create Sales Invoice</h2>
             <p className="text-xs text-outline mt-0.5">
-              Bill customers for dispatched paver blocks, calculate CGST/SGST, and deduct inventory upon posting
+              {source ? 'From ' + source.ref + ' · Review remaining quantities before saving.' : 'Stock is deducted when the invoice is posted.'}
             </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={onClose} aria-label="Close invoice"
             className="p-1 rounded-lg text-outline hover:text-on-surface hover:bg-background"
           >
             <X className="h-5 w-5" />
@@ -846,11 +904,15 @@ function CreateSalesInvoiceModal({
                 Select Customer <span className="text-red-500">*</span>
               </label>
               <select
+                disabled={!!source?.customer}
                 value={customerId}
                 onChange={e => setCustomerId(e.target.value)}
                 required
                 className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary"
               >
+                {!source?.customer && <option value="">Choose customer</option>}
+                {source?.customer && !customers.some(c => c.id === source.customer) &&
+                  <option value={source.customer}>{source.name}</option>}
                 {customers.map(c => (
                   <option key={c.id} value={c.id}>
                     {c.name} ({c.city})
@@ -868,17 +930,10 @@ function CreateSalesInvoiceModal({
                 onChange={e => {
                   const newType = e.target.value as InvoiceType
                   setType(newType)
-                  // Adjust lines gst rate
-                  setLines(prev =>
-                    prev.map(l => ({
-                      ...l,
-                      gst_rate: newType === 'gst' ? 18 : 0,
-                    }))
-                  )
                 }}
                 className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary"
               >
-                <option value="gst">GST Tax Invoice (18%)</option>
+                <option value="gst">GST Tax Invoice</option>
                 <option value="non_gst">Non-GST Bill of Supply (0%)</option>
               </select>
             </div>
@@ -982,7 +1037,7 @@ function CreateSalesInvoiceModal({
               </label>
               <button
                 type="button"
-                onClick={handleAddLine}
+                disabled={!!source} hidden={!!source} onClick={handleAddLine}
                 className="text-xs font-semibold text-primary hover:text-primary/80 flex items-center gap-1"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -990,8 +1045,8 @@ function CreateSalesInvoiceModal({
               </button>
             </div>
 
-            <div className="border border-outline-variant rounded-xl overflow-hidden bg-background/50">
-              <table className="w-full text-left text-xs">
+            <div className="border border-outline-variant rounded-xl overflow-x-auto bg-background/50">
+              <table className="w-full min-w-[630px] text-left text-xs">
                 <thead className="bg-background border-b border-outline-variant font-semibold text-on-surface-variant">
                   <tr>
                     <th className="py-2.5 px-3">Product (Finished Good)</th>
@@ -1010,27 +1065,31 @@ function CreateSalesInvoiceModal({
                     const tax = type === 'gst' ? taxable * (line.gst_rate / 100) : 0
                     const total = taxable + tax
 
+                    const origin = source?.lines.find(l => l.id === line.id)
                     return (
                       <tr key={line.id} className="hover:bg-background/40">
                         <td className="p-2">
                           <select
-                            value={line.item_id}
+                            disabled={!!source} value={line.item_id}
                             onChange={e => handleLineChange(idx, 'item_id', e.target.value)}
                             required
                             className="w-full px-2 py-1.5 text-xs bg-surface border border-outline-variant rounded-md focus:ring-1 focus:ring-primary"
                           >
+                            {source && !items.some(it => it.id === line.item_id) && <option value={line.item_id}>{line.description}</option>}
                             {items.map(it => (
                               <option key={it.id} value={it.id}>
                                 {it.name} ({it.sku})
                               </option>
                             ))}
                           </select>
+                          {origin && <div className="text-xs text-outline mt-1">{origin.ref} · Remaining {origin.qty} {origin.unit}</div>}
                         </td>
                         <td className="p-2">
                           <input
                             type="number"
+                            aria-label={'Invoice quantity for ' + line.description}
                             step="any"
-                            min="1"
+                            min="0" max={origin?.qty}
                             value={line.qty}
                             onChange={e =>
                               handleLineChange(
@@ -1102,7 +1161,7 @@ function CreateSalesInvoiceModal({
           {/* Calculations Summary Box */}
           <div className="bg-background rounded-xl p-4 border border-outline-variant flex flex-col sm:flex-row justify-between gap-4 text-xs">
             <div className="space-y-1 text-outline">
-              <p>💡 GST 18% is split into CGST (9%) and SGST (9%) for intra-state supply.</p>
+              <p>Intra-state GST is split equally between CGST and SGST.</p>
               <p>Posting this bill will automatically reduce finished goods stock in your warehouse.</p>
             </div>
             <div className="space-y-1.5 sm:w-64">

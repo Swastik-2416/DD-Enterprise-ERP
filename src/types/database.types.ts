@@ -299,7 +299,16 @@ export interface AuditLog {
 // Generic Supabase Database type shape (partial — enough for typed client)
 export interface Database {
   public: {
+    Functions: {
+      save_sales_documents: { Args: { tenant: string; changes: unknown[] }; Returns: undefined }
+    }
     Tables: {
+      sales_documents: {
+        Row: {company_id: string; id: string; document: Json; revision: number; archived: boolean}
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       profiles: { Row: Profile; Insert: Partial<Profile>; Update: Partial<Profile> }
       companies: { Row: Company; Insert: Partial<Company>; Update: Partial<Company> }
       items: { Row: Item; Insert: Partial<Item>; Update: Partial<Item> }

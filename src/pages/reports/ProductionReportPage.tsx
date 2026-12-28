@@ -15,6 +15,7 @@ import { useCompany } from '@/contexts/CompanyContext'
 import type { ProductionOrder, BOM, Item, BOMLine } from '@/types/database.types'
 
 interface ProductionOrderWithDetails extends ProductionOrder {
+  product?: Item
   bom?: BOM & {
     finished_good?: Item
   }
@@ -237,6 +238,7 @@ export function ProductionReportPage() {
         .from('production_orders')
         .select(`
           *,
+          product:items(id,name,sku,unit:units(symbol)),
           bom:boms(
             id,
             version,
@@ -270,7 +272,7 @@ export function ProductionReportPage() {
       if (o.status !== 'posted' && o.status !== 'approved') return false
 
       // Product filter
-      const prodName = o.bom?.finished_good?.name || ''
+      const prodName = (o.product ?? o.bom?.finished_good)?.name || ''
       if (productFilter !== 'all' && prodName !== productFilter) return false
 
       // Machine filter
@@ -323,7 +325,7 @@ export function ProductionReportPage() {
     }>()
 
     filteredOrders.forEach(o => {
-      const prod = o.bom?.finished_good
+      const prod = (o.product ?? o.bom?.finished_good)
       const name = prod?.name || 'Standard Concrete Paver'
       const sku = prod?.sku || 'ZZ-60'
       const unit = (prod as any)?.unit?.symbol || 'Sq.Ft'
@@ -430,7 +432,8 @@ export function ProductionReportPage() {
   const productOptions = useMemo(() => {
     const set = new Set<string>()
     orders.forEach(o => {
-      if (o.bom?.finished_good?.name) set.add(o.bom.finished_good.name)
+      const product = o.product ?? o.bom?.finished_good
+      if (product?.name) set.add(product.name)
     })
     return Array.from(set)
   }, [orders])
@@ -470,8 +473,8 @@ export function ProductionReportPage() {
         o.planned_date,
         `"${o.shift || 'General Shift'}"`,
         `"${o.machine_used || 'Standard Vibro Press'}"`,
-        `"${o.bom?.finished_good?.name || 'Concrete Paver'}"`,
-        o.bom?.finished_good?.sku || '',
+        `"${(o.product ?? o.bom?.finished_good)?.name || 'Concrete Paver'}"`,
+        (o.product ?? o.bom?.finished_good)?.sku || '',
         planned,
         actual,
         `${variance}%`,
@@ -946,9 +949,9 @@ export function ProductionReportPage() {
                         </td>
 
                         <td className="px-4 py-3 align-top font-medium text-on-surface">
-                          <div>{order.bom?.finished_good?.name || 'Paver Block'}</div>
+                          <div>{(order.product ?? order.bom?.finished_good)?.name || 'Paver Block'}</div>
                           <span className="text-[10px] text-outline font-mono">
-                            {order.bom?.finished_good?.sku}
+                            {(order.product ?? order.bom?.finished_good)?.sku}
                           </span>
                         </td>
 

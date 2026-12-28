@@ -1,3 +1,4 @@
+import { useSalesDocuments } from '@/lib/salesDocuments'
 import { useState, useMemo } from 'react'
 import {
   Truck, Plus, Search, Filter,
@@ -14,13 +15,10 @@ import { formatCurrency, formatDate, toInputDate } from '@/lib/formatters'
 import {
   type FreightTrip,
   type Transporter,
-  type DeliveryChallanRecord,
   SEED_TRANSPORTERS,
-  SEED_CHALLANS
 } from '@/types/transport.types'
 
 const LS_KEY = 'dd_freight_register_trips'
-const LS_CHALLANS_KEY = 'dd_delivery_challans_list'
 const LS_TRANSPORTERS_KEY = 'dd_transporters_list'
 
 function loadStoredTransporters(): Transporter[] {
@@ -32,17 +30,6 @@ function loadStoredTransporters(): Transporter[] {
     }
   } catch {}
   return SEED_TRANSPORTERS
-}
-
-function loadStoredChallans(): DeliveryChallanRecord[] {
-  try {
-    const raw = localStorage.getItem(LS_CHALLANS_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed
-    }
-  } catch {}
-  return SEED_CHALLANS
 }
 
 function generateTripNumber(existing: FreightTrip[]): string {
@@ -509,7 +496,7 @@ interface TripFormModalProps {
 }
 
 function FreightTripFormModal({ existingTrip, existingTrips, onSave, onClose }: TripFormModalProps) {
-  const availableChallans = useMemo(() => loadStoredChallans(), [])
+  const {challans:availableChallans} = useSalesDocuments()
   const [selectedChallanNo, setSelectedChallanNo] = useState(existingTrip?.challan_ref || '')
 
   const [date, setDate] = useState(existingTrip?.date || toInputDate(new Date()))

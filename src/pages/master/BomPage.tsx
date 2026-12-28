@@ -214,7 +214,7 @@ export function BomPage() {
     <div className="space-y-6">
       <PageHeader
         title="Bill of Materials (BOM Recipes)"
-        subtitle="Standard mix formulas per finished paver block unit (cement, coarse aggregate, sand, fly ash, pigment)"
+        subtitle="Optional mix templates per finished unit. Enter actual quantities when posting each batch."
         action={
           isManager
             ? {
@@ -237,7 +237,7 @@ export function BomPage() {
           description={
             finishedGoods.length === 0
               ? 'Please add at least one Finished Good item in the Items Master before creating a BOM recipe.'
-              : 'Define mix recipes to automatically calculate and deduct raw materials during production.'
+              : 'Schedule a custom mix from Production Orders or save a template here for repeated batches.'
           }
           action={
             isManager && finishedGoods.length > 0

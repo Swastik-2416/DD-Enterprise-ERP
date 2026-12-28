@@ -1,3 +1,6 @@
+import { SalesSync, useSalesDocuments } from '@/lib/salesDocuments'
+import { available } from '@/lib/workflows'
+import { useInvoices, LinkedInvoice } from './InvoicesPage'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -19,46 +22,20 @@ import {
   type QuotationRecord,
   type QuoteLine,
   type SalesOrderRecord,
-  SEED_QUOTATIONS
 } from '@/types/sales.types'
 import type { Customer, Item } from '@/types/database.types'
 
-const LS_KEY = 'dd_quotations_list'
-const LS_ORDERS_KEY = 'dd_sales_orders_list'
-
-function generateQuoteNumber(existing: QuotationRecord[]): string {
-  const seq = existing.length + 1
-  const now = new Date()
-  const fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
-  const fyStr = `${String(fy).slice(-2)}${String(fy + 1).slice(-2)}`
-  return `QT-${fyStr}-${String(seq).padStart(4, '0')}`
-}
-
-function loadStoredQuotations(): QuotationRecord[] {
-  try {
-    const raw = localStorage.getItem(LS_KEY)
-    if (!raw) {
-      localStorage.setItem(LS_KEY, JSON.stringify(SEED_QUOTATIONS))
-      return SEED_QUOTATIONS
-    }
-    return JSON.parse(raw)
-  } catch {
-    return SEED_QUOTATIONS
-  }
-}
-
-function saveStoredQuotations(quotes: QuotationRecord[]) {
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(quotes))
-  } catch {}
-}
 
 export function QuotationsPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const companyId = user?.company_id || ''
 
-  const [quotes, setQuotes] = useState<QuotationRecord[]>(loadStoredQuotations)
+  const sales = useSalesDocuments()
+  const {quotes,challans} = sales
+  const [billing,setBilling] = useState<QuotationRecord | null>(null)
+  const { data:bills = [], isSuccess:loaded } = useInvoices(companyId)
+
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [selectedQuote, setSelectedQuote] = useState<QuotationRecord | null>(null)
@@ -121,51 +98,28 @@ export function QuotationsPage() {
     return { totalCount, totalPipeline, activeSent, acceptedCount }
   }, [quotes])
 
-  const handleUpdateStatus = (id: string, newStatus: QuotationRecord['status']) => {
-    setQuotes(prev => {
-      const next = prev.map(q => (q.id === id ? { ...q, status: newStatus } : q))
-      saveStoredQuotations(next)
-      return next
-    })
-    toast.success(`Quotation updated to ${newStatus.toUpperCase()}`)
+  const handleUpdateStatus = async (id: string, status: QuotationRecord['status']) => {
+    const quote = quotes.find(q => q.id === id)
+    if (quote && await sales.save({...quote,status})) toast.success('Quotation updated')
   }
 
-  const handleDelete = (id: string) => {
-    if (window.confirm('Delete this price quotation?')) {
-      setQuotes(prev => {
-        const next = prev.filter(q => q.id !== id)
-        saveStoredQuotations(next)
-        return next
-      })
-      toast.success('Quotation deleted')
+  const handleDelete = async (id: string) => {
+    const quote = quotes.find(q => q.id === id)
+    if (quote && window.confirm('Archive this price quotation?') && await sales.save({...quote,_archive:true})) {
+      toast.success('Quotation archived')
     }
   }
 
-  const handleSaveQuote = (record: QuotationRecord) => {
-    setQuotes(prev => {
-      const exists = prev.some(q => q.id === record.id)
-      const next = exists ? prev.map(q => (q.id === record.id ? record : q)) : [record, ...prev]
-      saveStoredQuotations(next)
-      return next
-    })
+  const handleSaveQuote = async (record: QuotationRecord) => {
+    if (!await sales.save({...editingQuote,...record})) return
     setIsFormOpen(false)
     setEditingQuote(null)
     toast.success(editingQuote ? 'Quotation updated' : 'Price quotation generated successfully')
   }
 
   // Convert Quotation into Confirmed Sales Order
-  const handleConvertToSalesOrder = (quote: QuotationRecord) => {
-    let existingOrders: SalesOrderRecord[] = []
-    try {
-      existingOrders = JSON.parse(localStorage.getItem(LS_ORDERS_KEY) || '[]')
-    } catch {}
-
-    const seq = existingOrders.length + 1
-    const now = new Date()
-    const fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
-    const fyStr = `${String(fy).slice(-2)}${String(fy + 1).slice(-2)}`
-    const soNumber = `SO-${fyStr}-${String(seq).padStart(4, '0')}`
-
+  const handleConvertToSalesOrder = async (quote: QuotationRecord) => {
+    const soNumber = sales.nextNumber('SO')
     const newSalesOrder: SalesOrderRecord = {
       id: crypto.randomUUID(),
       order_number: soNumber,
@@ -173,7 +127,7 @@ export function QuotationsPage() {
       customer_po_ref: quote.project_name ? `Project: ${quote.project_name}` : undefined,
       date: toInputDate(new Date()),
       promised_delivery_date: toInputDate(new Date(Date.now() + 7 * 86400000)),
-      customer_id: quote.customer_id || 'cust-1',
+      customer_id: quote.customer_id || '',
       customer_name: quote.customer_name,
       customer_phone: quote.customer_phone,
       customer_gstin: quote.customer_gstin,
@@ -211,21 +165,15 @@ export function QuotationsPage() {
       created_at: new Date().toISOString(),
     }
 
-    // Save order
-    const updatedOrders = [newSalesOrder, ...existingOrders]
-    try {
-      localStorage.setItem(LS_ORDERS_KEY, JSON.stringify(updatedOrders))
-    } catch {}
-
-    // Mark quote as converted
-    handleUpdateStatus(quote.id, 'converted')
-
+    if (!await sales.save({...quote,status:'converted'},newSalesOrder)) return
     toast.success(`Converted ${quote.quote_number} to Sales Order ${soNumber}!`)
     navigate('/sales/orders')
   }
 
+  if (sales.notice) return sales.notice
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      <SalesSync sales={sales} />
       <PageHeader
         title="Sales Quotations"
         subtitle="Issue commercial rate estimates, paving technical proposals, contractor bids & track customer acceptances"
@@ -338,20 +286,23 @@ export function QuotationsPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
+            <table className="sales-register w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="border-b border-outline-variant bg-surface-container/50 text-xs font-semibold text-outline uppercase tracking-wider">
                   <th className="py-3 px-4">Quote No &amp; Date</th>
                   <th className="py-3 px-4">Client &amp; Project</th>
                   <th className="py-3 px-4">Products &amp; Volume</th>
-                  <th className="py-3 px-4">Commercial Terms</th>
+                  <th className="hidden 2xl:table-cell py-3 px-4">Commercial Terms</th>
                   <th className="py-3 px-4 text-right">Quoted Value</th>
                   <th className="py-3 px-4 text-center">Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant">
-                {filteredQuotes.map(quote => (
+                {filteredQuotes.map(quote => {
+                  const remaining = available(quote,bills,challans)
+                  const linked = challans.some(c => c.source_id === quote.id) || remaining.some(l => l.used) || remaining.length !== quote.lines.length
+                  return (
                   <tr key={quote.id} className="hover:bg-surface-container/30 transition-colors">
                     {/* Quote No */}
                     <td className="py-3 px-4">
@@ -366,7 +317,7 @@ export function QuotationsPage() {
                     </td>
 
                     {/* Client & Project */}
-                    <td className="py-3 px-4 max-w-xs">
+                    <td className="py-3 px-4 max-w-48 2xl:max-w-xs">
                       <div className="font-semibold text-on-surface truncate">{quote.customer_name}</div>
                       {quote.project_name && (
                         <div className="text-xs text-outline truncate mt-0.5 font-medium">
@@ -381,17 +332,18 @@ export function QuotationsPage() {
                     </td>
 
                     {/* Products */}
-                    <td className="py-3 px-4 max-w-xs">
+                    <td className="py-3 px-4 max-w-48 2xl:max-w-xs">
                       <div className="text-xs text-on-surface truncate">
                         {quote.lines.map(l => `${l.item_name} (${l.qty} ${l.item_unit})`).join(', ')}
                       </div>
                       <div className="text-[11px] text-outline mt-0.5">
-                        Total {quote.total_qty} Sq.Ft / Pcs · {quote.lines.length} lines
+                        {loaded && linked ? remaining.map(l => <div key={l.id}>Remaining {l.qty} {l.unit} · {l.description}</div>) :
+                          quote.lines.length + ' product line(s)'}
                       </div>
                     </td>
 
                     {/* Terms */}
-                    <td className="py-3 px-4">
+                    <td className="hidden 2xl:table-cell py-3 px-4">
                       <div className="text-xs text-on-surface">
                         <span className="font-semibold">Freight: </span>{quote.freight_terms}
                       </div>
@@ -425,7 +377,7 @@ export function QuotationsPage() {
 
                     {/* Actions */}
                     <td className="py-3 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="flex flex-wrap min-w-40 max-w-56 items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => setSelectedQuote(quote)}
@@ -459,8 +411,14 @@ export function QuotationsPage() {
                           </button>
                         )}
 
+                        {loaded && ['sent','accepted'].includes(quote.status) && (
+                          remaining.length ? <>
+                            <button className="doc-action" onClick={() => navigate('/sales/delivery-challans?from=' + encodeURIComponent(quote.id))}>Challan</button>
+                            <button className="doc-action" onClick={() => setBilling(quote)}>Invoice</button>
+                          </> : <span className="text-xs text-emerald-800">Fully allocated</span>
+                        )}
                         {/* Convert to Sales Order */}
-                        {(quote.status === 'accepted' || quote.status === 'sent') && (
+                        {loaded && !linked && (quote.status === 'accepted' || quote.status === 'sent') && (
                           <button
                             type="button"
                             onClick={() => handleConvertToSalesOrder(quote)}
@@ -499,20 +457,21 @@ export function QuotationsPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                )})}
               </tbody>
             </table>
           </div>
         )}
       </div>
 
+      {billing && <LinkedInvoice docs={[billing]} bills={bills} challans={challans} onClose={() => setBilling(null)} />}
       {/* Quotation Form Modal */}
       {isFormOpen && (
         <QuotationFormModal
           existingQuote={editingQuote}
           customers={customers}
           items={items}
-          existingQuotes={quotes}
+          nextNumber={sales.nextNumber('QT')}
           onSave={handleSaveQuote}
           onClose={() => {
             setIsFormOpen(false)
@@ -540,7 +499,7 @@ interface QuoteFormModalProps {
   items: (Pick<Item, 'id' | 'name' | 'sku' | 'selling_rate' | 'gst_rate' | 'hsn_code'> & {
     unit?: { symbol: string }
   })[]
-  existingQuotes: QuotationRecord[]
+  nextNumber: string
   onSave: (record: QuotationRecord) => void
   onClose: () => void
 }
@@ -549,7 +508,7 @@ function QuotationFormModal({
   existingQuote,
   customers,
   items,
-  existingQuotes,
+  nextNumber,
   onSave,
   onClose,
 }: QuoteFormModalProps) {
@@ -759,7 +718,7 @@ function QuotationFormModal({
       return
     }
 
-    const quoteNumber = existingQuote?.quote_number || generateQuoteNumber(existingQuotes)
+    const quoteNumber = existingQuote?.quote_number || nextNumber
 
     const finalBillingAddress = billingAddress.trim()
     const finalShippingAddress = sameAsBilling ? finalBillingAddress : shippingAddress.trim()

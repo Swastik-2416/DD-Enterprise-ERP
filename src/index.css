@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #F1F4F9;
+  --color-background: #eee9df;
   --color-foreground: #111c2c;
   
-  --color-surface: #FFFFFF;
+  --color-surface: #fcfaf4;
   --color-surface-dim: #cfdaf1;
-  --color-surface-container: #e7eeff;
+  --color-surface-container: #ebe6dc;
   --color-on-surface: #111c2c;
   --color-on-surface-variant: #424751;
   
-  --color-outline: #727782;
-  --color-outline-variant: #c2c6d2;
+  --color-outline: #565d63;
+  --color-outline-variant: #d4cfc3;
 
   --color-primary: #00356a;
   --color-on-primary: #ffffff;
@@ -31,9 +31,9 @@
   --font-mono: "IBM Plex Sans", monospace;
   
   --radius-sm: 0.25rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 1rem;
-  --radius-xl: 1.5rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
 
   --shadow-ambient: 0px 4px 20px rgba(0, 75, 147, 0.08);
 }
@@ -83,19 +83,23 @@
   border-radius: 6px;
 }
 
-/* Button Micro-interactions */
-button:active {
-  transform: scale(0.97);
-  transition: transform 80ms ease;
+.glass {
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-outline-variant);
 }
 
-/* Glassmorphism */
-.glass {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+.doc-action {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
+.doc-action:hover { background: var(--color-surface-container); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+table { font-variant-numeric: tabular-nums; }
 
 /* Skeleton Loaders */
 @keyframes shimmer {
@@ -119,4 +123,15 @@ button:active {
 .accordion-content {
   transition: max-height 200ms ease-in-out;
   overflow: hidden;
+}
+
+.sales-register :is(th,td):last-child {
+  position: sticky;
+  right: 0;
+  background: var(--color-surface);
+  border-left: 1px solid var(--color-outline-variant);
+}
+.sales-register th:last-child { background: var(--color-background); }
+@media (max-width: 640px) {
+  .sales-register :is(th,td):last-child { position: static; }
 }

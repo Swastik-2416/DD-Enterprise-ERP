@@ -73,6 +73,7 @@ export interface VehicleEntry {
 }
 
 export interface ChallanLine {
+  source_line_id?: string
   id: string
   item_id: string
   item_name: string
@@ -99,6 +100,7 @@ export type ChallanType =
   | 'other'
 
 export interface DeliveryChallanRecord {
+  source_id?: string
   id: string
   challan_number: string
   date: string

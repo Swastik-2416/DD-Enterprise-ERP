@@ -1,3 +1,4 @@
+import { batchUsage, type Material } from '@/lib/workflows'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -17,7 +18,8 @@ import { DEFAULT_WAREHOUSE_ID } from '@/lib/constants'
 import type { ProductionOrder, BOM, Item, BOMLine, DocumentStatus } from '@/types/database.types'
 
 interface ProductionOrderWithBOM extends ProductionOrder {
-  bom?: BOM & { finished_good?: Item }
+  product?: Item
+  bom?: BOM & { finished_good?: Item; lines: BOMLine[] }
 }
 
 interface BOMWithItem extends BOM {
@@ -34,7 +36,9 @@ function useProductionOrders(companyId: string) {
         .from('production_orders')
         .select(`
           *,
+          product:items(id, name, sku),
           bom:boms(
+            lines:bom_lines(raw_material_id,qty_per_unit,wastage_pct,unit_id),
             id,
             version,
             notes,
@@ -85,11 +89,21 @@ export function ProductionOrdersPage() {
   const [showModal, setShowModal] = useState(false)
   const [activeOrder, setActiveOrder] = useState<ProductionOrderWithBOM | null>(null)
 
-  const { data: orders = [], isLoading } = useProductionOrders(companyId)
+  const { data: orders = [], isLoading, error: orderError } = useProductionOrders(companyId)
   const { data: boms = [] } = useActiveBOMs(companyId)
 
+  const {data: catalog = [], isLoading: loadingCatalog} = useQuery({
+    queryKey:['batch_items',companyId],
+    enabled:!!companyId,
+    queryFn: async () => {
+      const {data,error} = await supabase.from('items').select('*,unit:units(symbol)')
+        .eq('company_id',companyId).eq('is_active',true).order('name')
+      if (error) throw error
+      return data as Item[]
+    },
+  })
   const filtered = orders.filter(order => {
-    const fgName = order.bom?.finished_good?.name || ''
+    const fgName = (order.product ?? order.bom?.finished_good)?.name || ''
     const q = search.toLowerCase()
     const matchSearch =
       order.order_number.toLowerCase().includes(q) ||
@@ -108,126 +122,19 @@ export function ProductionOrdersPage() {
 
   // ─── Output Logging Mutation ───────────────────────────────────────────────
   const logOutputMutation = useMutation({
-    mutationFn: async ({
-      order,
-      actualQty,
-      notes,
-    }: {
-      order: ProductionOrderWithBOM
-      actualQty: number
-      notes: string
-    }) => {
-      if (!order.bom_id) throw new Error('Order does not have a linked BOM')
-
-      // 1. Fetch the recipe lines for this BOM
-      const { data: bomLines, error: linesErr } = await (supabase
-        .from('bom_lines') as any)
-        .select('*')
-        .eq('bom_id', order.bom_id)
-
-      if (linesErr) throw linesErr
-
-      // 2. Consume Raw Materials based on mix ratio
-      if (bomLines && bomLines.length > 0) {
-        for (const line of bomLines) {
-          const wastage = Number(line.wastage_pct) || 0
-          const grossRatio = Number(line.qty_per_unit) * (1 + wastage / 100)
-          const consumedQty = actualQty * grossRatio
-
-          // Record consumption movement
-          await (supabase.from('stock_movements') as any).insert({
-            company_id: companyId,
-            item_id: line.raw_material_id,
-            warehouse_id: DEFAULT_WAREHOUSE_ID,
-            movement_type: 'production_consumption',
-            qty: -consumedQty,
-            ref_doc_type: 'production_order',
-            ref_doc_id: order.id,
-            ref_doc_number: order.order_number,
-            date: new Date().toISOString().split('T')[0],
-            notes: `Consumed for batch ${order.order_number}`,
-            created_by: userId,
-          })
-
-          // Update raw material stock balance
-          const { data: curBal } = await (supabase.from('stock_balances') as any)
-            .select('qty_on_hand')
-            .eq('item_id', line.raw_material_id)
-            .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-            .single()
-
-          if (curBal) {
-            const newBal = Math.max(0, (Number(curBal.qty_on_hand) || 0) - consumedQty)
-            await (supabase.from('stock_balances') as any)
-              .update({
-                qty_on_hand: newBal,
-                updated_at: new Date().toISOString(),
-              })
-              .eq('item_id', line.raw_material_id)
-              .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-          }
-        }
-      }
-
-      // 3. Credit Finished Good Stock
-      const fgId = order.bom?.finished_good?.id
-      if (fgId) {
-        await (supabase.from('stock_movements') as any).insert({
-          company_id: companyId,
-          item_id: fgId,
-          warehouse_id: DEFAULT_WAREHOUSE_ID,
-          movement_type: 'production_output',
-          qty: actualQty,
-          ref_doc_type: 'production_order',
-          ref_doc_id: order.id,
-          ref_doc_number: order.order_number,
-          date: new Date().toISOString().split('T')[0],
-          notes: `Manufactured in batch ${order.order_number}`,
-          created_by: userId,
-        })
-
-        const { data: fgBal } = await (supabase.from('stock_balances') as any)
-          .select('qty_on_hand')
-          .eq('item_id', fgId)
-          .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-          .single()
-
-        if (fgBal) {
-          const newFgBal = (Number(fgBal.qty_on_hand) || 0) + actualQty
-          await (supabase.from('stock_balances') as any)
-            .update({
-              qty_on_hand: newFgBal,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('item_id', fgId)
-            .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-        } else {
-          await (supabase.from('stock_balances') as any).insert({
-            item_id: fgId,
-            warehouse_id: DEFAULT_WAREHOUSE_ID,
-            qty_on_hand: actualQty,
-            updated_at: new Date().toISOString(),
-          })
-        }
-      }
-
-      // 4. Update order status to 'posted'
-      const { error: updErr } = await (supabase.from('production_orders') as any)
-        .update({
-          actual_qty: actualQty,
-          status: 'posted',
-          notes: notes ? `${order.notes ? order.notes + ' · ' : ''}${notes}` : order.notes,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', order.id)
-
-      if (updErr) throw updErr
+    mutationFn: async ({ order, actualQty, notes, materials }: BatchOutput & {order: ProductionOrderWithBOM}) => {
+      const { error } = await (supabase as any).rpc('post_batch', {
+        batch_id: order.id, output_qty:actualQty, materials, remarks:notes, warehouse:DEFAULT_WAREHOUSE_ID,
+      })
+      if (error) throw error
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['production_orders', companyId] })
       queryClient.invalidateQueries({ queryKey: ['stock_balances', companyId] })
       queryClient.invalidateQueries({ queryKey: ['dashboard_stock_balances', companyId] })
       queryClient.invalidateQueries({ queryKey: ['items', companyId] })
+      queryClient.invalidateQueries({queryKey:['production_report_orders',companyId]})
+      queryClient.invalidateQueries({queryKey:['dashboard_production_orders',companyId]})
       setActiveOrder(null)
       toast.success('Production logged! FG inventory increased & raw materials deducted.')
     },
@@ -240,7 +147,7 @@ export function ProductionOrdersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Production Orders"
-        subtitle="Manage manufacturing batches, daily shift schedules, concrete mix recipes, and FG outputs"
+        subtitle="Schedule batches with an optional BOM and record actual material consumption at completion."
         action={
           isManager
             ? {
@@ -316,7 +223,7 @@ export function ProductionOrdersPage() {
 
       {/* Production Orders Table */}
       <div className="bg-surface border border-outline-variant rounded-xl overflow-hidden shadow-xs">
-        {isLoading ? (
+        {orderError ? <p role="alert" className="p-4 text-error">Could not load production orders. {orderError.message}</p> : isLoading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
@@ -352,7 +259,7 @@ export function ProductionOrdersPage() {
               </thead>
               <tbody className="divide-y divide-outline-variant/60">
                 {filtered.map(order => {
-                  const fg = order.bom?.finished_good
+                  const fg = order.product ?? order.bom?.finished_good
                   return (
                     <tr key={order.id} className="hover:bg-background/50 transition-colors">
                       <td className="py-3 px-4 font-mono font-semibold text-primary">
@@ -371,7 +278,7 @@ export function ProductionOrdersPage() {
                           {fg?.name || 'Finished Paver Block'}
                         </div>
                         <div className="text-xs text-outline font-mono">
-                          {fg?.sku || '—'} · Recipe v{order.bom?.version || 1}.0
+                          {fg?.sku || '—'} · {order.bom ? 'Template v' + order.bom.version : 'Custom mix'}
                         </div>
                       </td>
                       <td className="py-3 px-4 text-right font-medium text-on-surface-variant">
@@ -391,14 +298,14 @@ export function ProductionOrdersPage() {
                         {order.status === 'approved' && isManager ? (
                           <button
                             type="button"
-                            onClick={() => setActiveOrder(order)}
+                            disabled={loadingCatalog} onClick={() => setActiveOrder(order)}
                             className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg border border-emerald-200 transition-colors shadow-2xs"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Log Output
                           </button>
                         ) : order.status === 'posted' ? (
-                          <span className="text-xs text-emerald-600 font-medium">Completed</span>
+                          <BatchMaterials order={order} />
                         ) : (
                           <span className="text-xs text-outline capitalize">{order.status}</span>
                         )}
@@ -415,10 +322,11 @@ export function ProductionOrdersPage() {
       {/* Log Output Modal */}
       {activeOrder && (
         <LogOutputModal
+          catalog={catalog.filter(i => i.type === 'raw_material' || i.type === 'consumable')}
           order={activeOrder}
           onClose={() => setActiveOrder(null)}
-          onSubmit={({ actualQty, notes }) =>
-            logOutputMutation.mutate({ order: activeOrder, actualQty, notes })
+          onSubmit={data =>
+            logOutputMutation.mutate({ order: activeOrder, ...data })
           }
           isSubmitting={logOutputMutation.isPending}
         />
@@ -430,6 +338,7 @@ export function ProductionOrdersPage() {
           companyId={companyId}
           userId={userId}
           existingOrderCount={orders.length}
+          products={catalog.filter(i => i.type === 'finished_good')}
           boms={boms}
           onClose={() => setShowModal(false)}
           onSuccess={() => {
@@ -442,31 +351,68 @@ export function ProductionOrdersPage() {
   )
 }
 
+function BatchMaterials({order}: {order: ProductionOrderWithBOM}) {
+  const [open,setOpen] = useState(false)
+  const {data, error} = useQuery({
+    queryKey: ['batch_materials',order.id],
+    enabled: open,
+    queryFn: async () => {
+      const {data,error} = await supabase.from('stock_movements')
+        .select('qty,item:items(name,unit:units(symbol))')
+        .eq('company_id',order.company_id).eq('ref_doc_id',order.id)
+        .eq('movement_type','production_consumption')
+      if (error) throw error
+      return data as {qty:number;item:Item}[]
+    },
+  })
+  return <details className="text-left text-xs" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary className="cursor-pointer text-primary font-semibold">Materials</summary>
+    {error ? 'Unable to load usage' : !data ? 'Loading…' : !data.length ? 'No usage recorded' :
+      data.map((m,i) => <div className="mt-1 whitespace-nowrap" key={i}>
+        {m.item?.name} · {Math.abs(m.qty)} {m.item?.unit?.symbol}
+      </div>)}
+  </details>
+}
+
 // ─── Log Output Modal ───────────────────────────────────────────────────────
 
+type BatchOutput = {actualQty:number; notes:string; materials:ReturnType<typeof batchUsage>}
+
 interface LogOutputModalProps {
+  catalog: Item[]
   order: ProductionOrderWithBOM
   onClose: () => void
-  onSubmit: (data: { actualQty: number; notes: string }) => void
+  onSubmit: (data: BatchOutput) => void
   isSubmitting: boolean
 }
 
-function LogOutputModal({ order, onClose, onSubmit, isSubmitting }: LogOutputModalProps) {
+function LogOutputModal({ catalog, order, onClose, onSubmit, isSubmitting }: LogOutputModalProps) {
   const [actualQty, setActualQty] = useState<number | ''>(order.planned_qty)
   const [notes, setNotes] = useState('')
 
+  const [rows,setRows] = useState<Material[]>(() => order.bom?.lines?.map(l => ({
+    id:l.raw_material_id, ratio: catalog.some(i => i.id === l.raw_material_id && i.unit_id === l.unit_id)
+      ? l.qty_per_unit * (1 + (l.wastage_pct || 0)/100) : undefined,
+  })) ?? [{id:''}])
+  const materials = batchUsage(rows, Number(actualQty))
+  const update = (index:number,row:Material) => setRows(rows.map((r,i) => i === index ? row : r))
   const handleConfirm = (e: React.FormEvent) => {
     e.preventDefault()
     if (!actualQty || Number(actualQty) <= 0) {
       toast.error('Please enter valid actual production quantity')
       return
     }
-    onSubmit({ actualQty: Number(actualQty), notes })
+    if (!materials.length || materials.some(m => !catalog.some(i => i.id === m.id) || !(m.qty > 0)) ||
+        new Set(materials.map(m => m.id)).size !== materials.length) {
+      toast.error('Select each material once and enter positive usage.')
+      return
+    }
+    onSubmit({ actualQty: Number(actualQty), notes, materials })
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div className="bg-surface rounded-2xl shadow-2xl max-w-md w-full p-6 border border-outline-variant my-8">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
+      <div className="bg-surface rounded-lg max-w-xl max-h-[92vh] overflow-y-auto w-full p-5 border border-outline-variant my-8">
         <div className="flex items-center justify-between pb-3 border-b border-outline-variant mb-4">
           <div>
             <h3 className="text-lg font-bold text-on-surface">Record Finished Goods Output</h3>
@@ -511,15 +457,29 @@ function LogOutputModal({ order, onClose, onSubmit, isSubmitting }: LogOutputMod
             />
           </div>
 
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 space-y-1">
-            <div className="font-semibold flex items-center gap-1">
-              <Sparkles className="h-3.5 w-3.5 text-amber-700" />
-              Automated Recipe Consumption:
-            </div>
-            <p className="text-amber-800">
-              Confirming this batch will immediately credit the Finished Goods warehouse inventory and automatically deduct exact quantities of Cement, Sand, Coarse Aggregate, and Fly Ash based on Recipe v{order.bom?.version || 1}.0.
-            </p>
-          </div>
+          <fieldset className="space-y-2">
+            <legend className="font-semibold">Materials used this batch</legend>
+            <p className="text-xs text-outline">Enter totals including waste. Suggested amounts scale with output until edited. Posting deducts the amounts below.</p>
+            {rows.map((row,i) => {
+              const item = catalog.find(it => it.id === row.id)
+              return <div key={i} className="grid grid-cols-[minmax(0,1fr)_6rem_2rem] sm:grid-cols-[minmax(0,1fr)_9rem_2rem] items-center gap-2">
+                <select required aria-label={'Material ' + (i+1)} value={row.id}
+                  className="min-w-0 border rounded-md p-2" onChange={e => update(i,{id:e.target.value})}>
+                  <option value="">Select material</option>
+                  {catalog.map(it => <option key={it.id} value={it.id}>{it.name} ({it.unit?.symbol})</option>)}
+                </select>
+                <label className="flex items-center border rounded-md px-2 gap-1">
+                  <input type="number" required min="0" step="any" aria-label={'Used quantity ' + (i+1)}
+                    className="min-w-0 w-full py-2 text-right tabular-nums"
+                    value={materials[i].qty || ''} onChange={e => update(i,{id:row.id, qty:Number(e.target.value)})} />
+                  <span className="text-xs text-outline">{item?.unit?.symbol}</span>
+                </label>
+                <button type="button" aria-label={'Remove material ' + (i+1)} className="p-2 hover:text-error"
+                  onClick={() => setRows(rows.filter((_,n) => i !== n))}><X size={16}/></button>
+              </div>
+            })}
+            <button type="button" className="doc-action" onClick={() => setRows([...rows,{id:''}])}>+ Add material</button>
+          </fieldset>
 
           <div className="flex justify-end gap-3 pt-3 border-t border-outline-variant">
             <button
@@ -557,6 +517,7 @@ interface CreateProductionOrderModalProps {
   companyId: string
   userId: string
   existingOrderCount: number
+  products: Item[]
   boms: BOMWithItem[]
   onClose: () => void
   onSuccess: () => void
@@ -566,11 +527,12 @@ function CreateProductionOrderModal({
   companyId,
   userId,
   existingOrderCount,
-  boms,
+  boms, products,
   onClose,
   onSuccess,
 }: CreateProductionOrderModalProps) {
-  const [bomId, setBomId] = useState(boms[0]?.id || '')
+  const [productId,setProductId] = useState('')
+  const [bomId, setBomId] = useState('')
   const [plannedQty, setPlannedQty] = useState<number | ''>(5000)
   const [plannedDate, setPlannedDate] = useState(new Date().toISOString().split('T')[0])
   const [shift, setShift] = useState('Morning Shift (8 AM - 4 PM)')
@@ -588,8 +550,8 @@ function CreateProductionOrderModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!bomId) {
-      toast.error('Please select a BOM recipe. Create one in Master Data if needed.')
+    if (!productId) {
+      toast.error('Select a finished product.')
       return
     }
 
@@ -603,7 +565,8 @@ function CreateProductionOrderModal({
       const { error } = await (supabase.from('production_orders') as any).insert({
         company_id: companyId,
         order_number: orderNumber,
-        bom_id: bomId,
+        finished_good_id:productId,
+        bom_id: bomId || null,
         planned_date: plannedDate,
         shift: shift,
         planned_qty: Number(plannedQty),
@@ -627,13 +590,13 @@ function CreateProductionOrderModal({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div className="bg-surface rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-outline-variant my-8">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
+      <div className="bg-surface rounded-lg max-w-lg max-h-[92vh] overflow-y-auto w-full p-6 border border-outline-variant my-8">
         <div className="flex items-center justify-between pb-3 border-b border-outline-variant mb-4">
           <div>
             <h3 className="text-lg font-bold text-on-surface">Schedule Production Batch</h3>
             <p className="text-xs text-outline mt-0.5">
-              Select product BOM, planned pieces, machine and mould to schedule factory output
+              Choose a product now. Confirm actual material usage when recording output.
             </p>
           </div>
           <button
@@ -648,26 +611,21 @@ function CreateProductionOrderModal({
         <form onSubmit={handleSubmit} className="space-y-4 text-sm">
           <div>
             <label className="block text-xs font-semibold text-on-surface-variant mb-1">
-              Product Mix Recipe (BOM) <span className="text-red-500">*</span>
+              Finished product
+              <select required className="block w-full border p-2 rounded-md mt-1 text-sm" value={productId}
+                onChange={e => {setProductId(e.target.value); setBomId('')}}>
+                <option value="">Select product</option>
+                {products.map(p => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>)}
+              </select>
             </label>
-            {boms.length === 0 ? (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
-                No active BOM recipes found. Please create a recipe in Master Data &gt; Bill of Materials first.
-              </div>
-            ) : (
-              <select
-                value={bomId}
-                onChange={e => setBomId(e.target.value)}
-                required
-                className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary"
-              >
-                {boms.map(b => (
-                  <option key={b.id} value={b.id}>
-                    {b.finished_good?.name} ({b.finished_good?.sku}) — v{b.version}.0
-                  </option>
+            <label className="block text-xs font-semibold mt-3">BOM template (optional)
+              <select className="block w-full border p-2 rounded-md mt-1 text-sm" value={bomId} onChange={e => setBomId(e.target.value)}>
+                <option value="">Custom mix for this batch</option>
+                {boms.filter(b => b.finished_good_id === productId).map(b => (
+                  <option key={b.id} value={b.id}>Version {b.version} · {b.notes || b.finished_good.name}</option>
                 ))}
               </select>
-            )}
+            </label>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -677,8 +635,8 @@ function CreateProductionOrderModal({
               </label>
               <input
                 type="number"
-                min="100"
-                step="100"
+                min="1"
+                step="1"
                 required
                 placeholder="5000"
                 value={plannedQty}
@@ -783,7 +741,7 @@ function CreateProductionOrderModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || boms.length === 0}
+              disabled={isSubmitting || !productId}
               className="px-5 py-2 bg-primary hover:bg-primary/90 text-white text-sm font-medium rounded-lg shadow-xs flex items-center gap-2 disabled:opacity-50"
             >
               {isSubmitting ? (

@@ -1,3 +1,4 @@
+import { SalesSync, useSalesDocuments } from '@/lib/salesDocuments'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -19,12 +20,9 @@ import { SalesOrderPrintModal } from '@/components/orders/SalesOrderPrintModal'
 import {
   type SalesOrderRecord,
   type SalesOrderLine,
-  SEED_SALES_ORDERS
 } from '@/types/sales.types'
 import type { Customer, Item } from '@/types/database.types'
 
-const LS_KEY = 'dd_sales_orders_list'
-const LS_CHALLANS_KEY = 'dd_delivery_challans_list'
 
 interface ItemOption {
   id: string
@@ -36,137 +34,14 @@ interface ItemOption {
   unit?: { symbol: string }
 }
 
-function generateOrderNumber(existing: SalesOrderRecord[]): string {
-  const seq = existing.length + 1
-  const now = new Date()
-  const fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
-  const fyStr = `${String(fy).slice(-2)}${String(fy + 1).slice(-2)}`
-  return `SO-${fyStr}-${String(seq).padStart(4, '0')}`
-}
-
-function loadStoredOrders(): SalesOrderRecord[] {
-  try {
-    const raw = localStorage.getItem(LS_KEY)
-    if (!raw) {
-      localStorage.setItem(LS_KEY, JSON.stringify(SEED_SALES_ORDERS))
-      return SEED_SALES_ORDERS
-    }
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : SEED_SALES_ORDERS
-  } catch {
-    return SEED_SALES_ORDERS
-  }
-}
-
-function saveStoredOrders(orders: SalesOrderRecord[]) {
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(orders))
-  } catch {}
-}
-
-const FALLBACK_CUSTOMERS: Customer[] = [
-  {
-    id: 'cust-1',
-    company_id: 'c1',
-    name: 'Metro Highway Infrastructure Ltd',
-    gstin: '19AAACM4512D1Z0',
-    email: 'procurement@metroinfra.in',
-    phone: '9830011223',
-    address: 'Kalyani Expressway Flyover Site, Near Madanpur',
-    city: 'Nadia',
-    state: 'West Bengal',
-    contact_person: 'Mr. Debashis Roy',
-    credit_limit: 1500000,
-    is_active: true,
-    created_at: new Date().toISOString()
-  },
-  {
-    id: 'cust-2',
-    company_id: 'c1',
-    name: 'Eastern Railways Engineering Division',
-    gstin: '19AAAGR1122E1Z8',
-    email: 'works.sealdah@easternrailway.gov.in',
-    phone: '9433012345',
-    address: 'Barasat Railway Yard Extension Project',
-    city: 'North 24 Parganas',
-    state: 'West Bengal',
-    contact_person: 'Executive Engineer',
-    credit_limit: 2500000,
-    is_active: true,
-    created_at: new Date().toISOString()
-  },
-  {
-    id: 'cust-3',
-    company_id: 'c1',
-    name: 'Bengal Ambuja Housing Projects Ltd',
-    gstin: '19AABCB8890F1ZX',
-    email: 'purchase@bengalambuja.com',
-    phone: '9831098765',
-    address: 'Udayan Gated Township Phase 2, EM Bypass',
-    city: 'Kolkata',
-    state: 'West Bengal',
-    contact_person: 'Mr. Animesh Ghosh',
-    credit_limit: 800000,
-    is_active: true,
-    created_at: new Date().toISOString()
-  }
-]
-
-const FALLBACK_ITEMS: ItemOption[] = [
-  {
-    id: 'fg-1',
-    sku: 'ZZ-60-GRY',
-    name: 'Zig-Zag Concrete Paver Block 60mm (Grey)',
-    unit: { symbol: 'Sq.Ft' },
-    hsn_code: '6810',
-    gst_rate: 18,
-    selling_rate: 34
-  },
-  {
-    id: 'fg-2',
-    sku: 'ZZ-60-RED',
-    name: 'Zig-Zag Concrete Paver Block 60mm (Red)',
-    unit: { symbol: 'Sq.Ft' },
-    hsn_code: '6810',
-    gst_rate: 18,
-    selling_rate: 38
-  },
-  {
-    id: 'fg-3',
-    sku: 'ISH-80-GRY',
-    name: 'I-Shape Paver Block 80mm Heavy Duty (Grey)',
-    unit: { symbol: 'Sq.Ft' },
-    hsn_code: '6810',
-    gst_rate: 18,
-    selling_rate: 44
-  },
-  {
-    id: 'fg-4',
-    sku: 'HEX-60-YEL',
-    name: 'Hexagonal Paver Block 60mm (Yellow)',
-    unit: { symbol: 'Sq.Ft' },
-    hsn_code: '6810',
-    gst_rate: 18,
-    selling_rate: 42
-  },
-  {
-    id: 'fg-5',
-    sku: 'KB-300-GRY',
-    name: 'Precast Concrete Kerb Stone 300x150x100mm',
-    unit: { symbol: 'Pcs' },
-    hsn_code: '6810',
-    gst_rate: 18,
-    selling_rate: 65
-  }
-]
-
 export function SalesOrdersPage() {
   const { user } = useAuth()
   const { company } = useCompany()
   const navigate = useNavigate()
   const companyId = user?.company_id || ''
 
-  const [orders, setOrders] = useState<SalesOrderRecord[]>(loadStoredOrders)
+  const sales = useSalesDocuments()
+  const {orders} = sales
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
 
@@ -209,7 +84,7 @@ export function SalesOrdersPage() {
   const [lineRemarks, setLineRemarks] = useState('')
 
   // Fetch Customers from Supabase
-  const { data: customers = FALLBACK_CUSTOMERS } = useQuery({
+  const { data: customers = [] } = useQuery({
     queryKey: ['customers_for_orders', companyId],
     queryFn: async () => {
       let query = supabase.from('customers').select('*').order('name')
@@ -217,14 +92,14 @@ export function SalesOrdersPage() {
         query = query.eq('company_id', companyId)
       }
       const { data, error } = await query
-      if (error || !data || data.length === 0) return FALLBACK_CUSTOMERS
+      if (error || !data || data.length === 0) return []
       return data as Customer[]
     },
     staleTime: 60000
   })
 
   // Fetch Finished Goods from Supabase
-  const { data: fgItems = FALLBACK_ITEMS } = useQuery({
+  const { data: fgItems = [] } = useQuery({
     queryKey: ['fg_items_for_orders', companyId],
     queryFn: async () => {
       let query = supabase
@@ -235,7 +110,7 @@ export function SalesOrdersPage() {
         query = query.eq('company_id', companyId)
       }
       const { data, error } = await query
-      if (error || !data || data.length === 0) return FALLBACK_ITEMS
+      if (error || !data || data.length === 0) return []
       return (data || []) as unknown as ItemOption[]
     },
     staleTime: 60000
@@ -370,7 +245,7 @@ export function SalesOrdersPage() {
   }
 
   // Save Order
-  const handleSaveOrder = () => {
+  const handleSaveOrder = async () => {
     if (!formCustomerName.trim()) {
       toast.error('Customer name or selection is required')
       return
@@ -412,12 +287,10 @@ export function SalesOrdersPage() {
         sgst_amount: formTotals.sgst,
         total_amount: formTotals.grand
       }
-      const newOrders = orders.map(o => o.id === editingOrder.id ? updated : o)
-      setOrders(newOrders)
-      saveStoredOrders(newOrders)
+      if (!await sales.save(updated)) return
       toast.success(`Sales Order ${updated.order_number} updated`)
     } else {
-      const newOrderNum = generateOrderNumber(orders)
+      const newOrderNum = sales.nextNumber('SO')
       const newOrder: SalesOrderRecord = {
         id: crypto.randomUUID(),
         order_number: newOrderNum,
@@ -425,7 +298,7 @@ export function SalesOrdersPage() {
         customer_po_ref: formCustomerPoRef || undefined,
         date: formOrderDate,
         promised_delivery_date: formPromisedDate,
-        customer_id: formCustomerId || 'cust-manual',
+        customer_id: formCustomerId || '',
         customer_name: formCustomerName,
         customer_phone: formCustomerPhone || undefined,
         customer_gstin: formCustomerGstin || undefined,
@@ -445,9 +318,7 @@ export function SalesOrdersPage() {
         total_amount: formTotals.grand,
         created_at: new Date().toISOString()
       }
-      const newOrders = [newOrder, ...orders]
-      setOrders(newOrders)
-      saveStoredOrders(newOrders)
+      if (!await sales.save(newOrder)) return
       toast.success(`Sales Order ${newOrderNum} created successfully`)
     }
 
@@ -456,20 +327,14 @@ export function SalesOrdersPage() {
   }
 
   // Update Status directly from row dropdown
-  const handleUpdateStatus = (id: string, newStatus: SalesOrderRecord['status']) => {
-    const updated = orders.map(o => {
-      if (o.id === id) {
-        return { ...o, status: newStatus }
-      }
-      return o
-    })
-    setOrders(updated)
-    saveStoredOrders(updated)
-    toast.success(`Order status changed to ${newStatus.replace(/_/g, ' ')}`)
+  const handleUpdateStatus = async (id:string, status:SalesOrderRecord['status']) => {
+    const order = orders.find(o => o.id === id)
+    if (!order || !await sales.save({...order,status})) return
+    toast.success(`Order status changed to ${status.replace(/_/g, ' ')}`)
   }
 
   // Update Line Item Production Status
-  const handleUpdateLineProdStatus = (orderId: string, lineId: string, newStatus: 'pending' | 'in_production' | 'ready') => {
+  const handleUpdateLineProdStatus = async (orderId: string, lineId: string, newStatus: 'pending' | 'in_production' | 'ready') => {
     const updated = orders.map(o => {
       if (o.id === orderId) {
         const newLines = o.lines.map(l => l.id === lineId ? { ...l, production_status: newStatus } : l)
@@ -485,8 +350,8 @@ export function SalesOrdersPage() {
       }
       return o
     })
-    setOrders(updated)
-    saveStoredOrders(updated)
+    const order = updated.find(o => o.id === orderId)
+    if (!order || !await sales.save(order)) return
     toast.success('Production status updated')
   }
 
@@ -496,87 +361,28 @@ export function SalesOrdersPage() {
     setAdvanceInputVal(String(o.advance_received || 0))
   }
 
-  const handleSaveAdvance = () => {
+  const handleSaveAdvance = async () => {
     if (!advanceModalOrder) return
     const newAdv = parseFloat(advanceInputVal) || 0
     const newBal = Math.max(0, Math.round((advanceModalOrder.total_amount - newAdv) * 100) / 100)
-    const updated = orders.map(o => {
-      if (o.id === advanceModalOrder.id) {
-        return {
-          ...o,
-          advance_received: newAdv,
-          balance_receivable: newBal
-        }
-      }
-      return o
-    })
-    setOrders(updated)
-    saveStoredOrders(updated)
+    if (!await sales.save({...advanceModalOrder,advance_received:newAdv,balance_receivable:newBal})) return
     setAdvanceModalOrder(null)
     toast.success(`Advance payment updated for ${advanceModalOrder.order_number}`)
   }
 
   // Delete Order
-  const handleDeleteOrder = (id: string, num: string) => {
-    if (!confirm(`Are you sure you want to delete Sales Order ${num}?`)) return
-    const remaining = orders.filter(o => o.id !== id)
-    setOrders(remaining)
-    saveStoredOrders(remaining)
-    toast.success(`Order ${num} deleted`)
+  const handleDeleteOrder = async (id:string,num:string) => {
+    const order = orders.find(o => o.id === id)
+    if (order && confirm(`Archive sales order ${num}?`) && await sales.save({...order,_archive:true})) {
+      toast.success('Order archived')
+    }
   }
 
   // Dispatch Action -> Prepares delivery challan and redirects
   const handleCreateDeliveryChallan = (order: SalesOrderRecord) => {
-    let existingChallans: any[] = []
-    try {
-      existingChallans = JSON.parse(localStorage.getItem(LS_CHALLANS_KEY) || '[]')
-    } catch {}
-
-    const seq = existingChallans.length + 1
-    const now = new Date()
-    const fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
-    const fyStr = `${String(fy).slice(-2)}${String(fy + 1).slice(-2)}`
-    const dcNumber = `DC-${fyStr}-${String(seq).padStart(4, '0')}`
-
-    const newChallan = {
-      id: crypto.randomUUID(),
-      challan_number: dcNumber,
-      date: toInputDate(new Date()),
-      customer_id: order.customer_id,
-      customer_name: order.customer_name,
-      customer_phone: order.customer_phone,
-      customer_gstin: order.customer_gstin,
-      site_address: order.site_address,
-      order_ref: order.order_number,
-      vehicle_number: 'WB-25-D-4521',
-      transporter_name: 'Maa Tara Roadways',
-      status: 'pending',
-      lines: order.lines.map(l => ({
-        id: crypto.randomUUID(),
-        item_id: l.item_id,
-        item_name: l.item_name,
-        item_sku: l.item_sku,
-        item_unit: l.item_unit,
-        ordered_qty: l.ordered_qty,
-        dispatched_qty: l.pending_qty > 0 ? l.pending_qty : l.ordered_qty,
-        rate: l.rate,
-        amount: Math.round((l.pending_qty > 0 ? l.pending_qty : l.ordered_qty) * l.rate)
-      })),
-      total_qty: order.lines.reduce((s, l) => s + (l.pending_qty > 0 ? l.pending_qty : l.ordered_qty), 0),
-      total_amount: order.total_amount,
-      notes: `Dispatched against Sales Order ${order.order_number}`
-    }
-
-    try {
-      localStorage.setItem(LS_CHALLANS_KEY, JSON.stringify([newChallan, ...existingChallans]))
-      toast.success(`Draft Delivery Challan ${dcNumber} generated from this order! Redirecting...`)
-      setTimeout(() => navigate('/sales/delivery-challans'), 600)
-    } catch {
-      navigate('/sales/delivery-challans')
-    }
+    navigate('/sales/delivery-challans?from=' + encodeURIComponent(order.id))
   }
 
-  // Filtered orders
   const filteredOrders = useMemo(() => {
     return orders.filter(o => {
       const q = search.toLowerCase()
@@ -632,8 +438,10 @@ export function SalesOrdersPage() {
     }
   }
 
+  if (sales.notice) return sales.notice
   return (
     <div className="space-y-6">
+      <SalesSync sales={sales} />
       <PageHeader
         title="Sales Orders"
         subtitle="Confirmed customer orders, factory casting commitments, booking advances & dispatch tracking"
@@ -740,7 +548,7 @@ export function SalesOrdersPage() {
       ) : (
         <div className="bg-surface rounded-xl border border-outline-variant shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
+            <table className="sales-register w-full text-sm text-left">
               <thead className="bg-surface-variant/40 text-xs uppercase font-semibold text-outline border-b border-outline-variant">
                 <tr>
                   <th className="px-4 py-3">Order &amp; Date</th>
@@ -754,9 +562,6 @@ export function SalesOrdersPage() {
               </thead>
               <tbody className="divide-y divide-outline-variant/60">
                 {filteredOrders.map(order => {
-                  const firstLine = order.lines[0]
-                  const hasMultiple = order.lines.length > 1
-
                   return (
                     <tr key={order.id} className="hover:bg-surface-variant/20 transition-colors">
                       {/* Order & Date */}
@@ -801,29 +606,27 @@ export function SalesOrdersPage() {
 
                       {/* Line Items */}
                       <td className="px-4 py-3 align-top">
-                        {firstLine && (
-                          <div>
+                        {order.lines.map(line => (
+                          <div key={line.id} className="mb-2">
                             <div className="font-medium text-on-surface text-xs">
-                              {firstLine.item_name}
+                              {line.item_name}
                             </div>
                             <div className="text-xs text-outline">
-                              Ordered: <span className="font-mono font-medium text-on-surface">{firstLine.ordered_qty} {firstLine.item_unit}</span>
-                              {firstLine.dispatched_qty > 0 && (
-                                <span className="text-emerald-700 font-mono ml-2">
-                                  (Dispatched: {firstLine.dispatched_qty})
-                                </span>
-                              )}
+                              Ordered: <span className="font-mono font-medium text-on-surface">{line.ordered_qty} {line.item_unit}</span>
+                              <div className="text-on-surface-variant tabular-nums">
+                                Sent {line.dispatched_qty} · <strong>Remaining {line.pending_qty} {line.item_unit}</strong>
+                              </div>
                             </div>
                             {/* Production Status Badge for line */}
                             <div className="mt-1 flex items-center gap-1.5">
                               <span className="text-[10px] text-outline">Production:</span>
                               <select
-                                value={firstLine.production_status}
-                                onChange={(e) => handleUpdateLineProdStatus(order.id, firstLine.id, e.target.value as any)}
+                                value={line.production_status}
+                                onChange={(e) => handleUpdateLineProdStatus(order.id, line.id, e.target.value as any)}
                                 className={`text-[11px] font-medium rounded px-1.5 py-0.5 border cursor-pointer ${
-                                  firstLine.production_status === 'ready'
+                                  line.production_status === 'ready'
                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                                    : firstLine.production_status === 'in_production'
+                                    : line.production_status === 'in_production'
                                     ? 'bg-amber-50 text-amber-700 border-amber-300'
                                     : 'bg-slate-50 text-slate-600 border-slate-300'
                                 }`}
@@ -834,12 +637,7 @@ export function SalesOrdersPage() {
                               </select>
                             </div>
                           </div>
-                        )}
-                        {hasMultiple && (
-                          <div className="text-[11px] text-primary font-medium mt-1">
-                            +{order.lines.length - 1} more finished goods item(s)
-                          </div>
-                        )}
+                        ))}
                         <div className="text-xs text-outline font-medium mt-1">
                           Total Qty: <span className="font-mono">{order.total_qty}</span> units
                         </div>
@@ -885,7 +683,7 @@ export function SalesOrdersPage() {
                         <div className="flex flex-col items-center gap-1">
                           {renderStatusBadge(order.status)}
                           <select
-                            value={order.status}
+                            disabled={order.total_dispatched_qty > 0} value={order.status}
                             onChange={(e) => handleUpdateStatus(order.id, e.target.value as any)}
                             className="text-[10px] text-outline bg-surface border border-outline-variant rounded px-1 py-0.5 mt-1 cursor-pointer focus:outline-hidden"
                           >
@@ -914,16 +712,17 @@ export function SalesOrdersPage() {
 
                           {/* Create Delivery Challan */}
                           <button
+                            disabled={order.status === 'cancelled' || !order.lines.some(l => l.pending_qty > 0)}
                             onClick={() => handleCreateDeliveryChallan(order)}
                             title="Dispatch via Delivery Challan"
                             className="p-1.5 text-outline hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors"
                           >
-                            <Truck className="h-4 w-4" />
+                            <span className="text-xs font-semibold">Challan</span>
                           </button>
 
                           {/* Edit */}
                           <button
-                            onClick={() => handleEditOrder(order)}
+                            disabled={order.total_dispatched_qty > 0} onClick={() => handleEditOrder(order)}
                             title="Edit Order"
                             className="p-1.5 text-outline hover:text-on-surface hover:bg-surface-variant rounded-md transition-colors"
                           >
@@ -932,7 +731,7 @@ export function SalesOrdersPage() {
 
                           {/* Delete */}
                           <button
-                            onClick={() => handleDeleteOrder(order.id, order.order_number)}
+                            disabled={order.total_dispatched_qty > 0} onClick={() => handleDeleteOrder(order.id, order.order_number)}
                             title="Delete Order"
                             className="p-1.5 text-outline hover:text-error hover:bg-error/10 rounded-md transition-colors"
                           >

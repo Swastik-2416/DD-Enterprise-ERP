@@ -1,10 +1,14 @@
+import { SalesSync, useSalesDocuments } from '@/lib/salesDocuments'
+import { useSearchParams } from 'react-router-dom'
+import { LinkedInvoice, useInvoices } from './InvoicesPage'
+import { available, dispatchAmounts, dispatchLines, issued, reference } from '@/lib/workflows'
 import { useState, useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   Truck, Plus, Search, Eye, Filter,
   Calendar, CheckCircle2, Clock, MapPin,
   Printer, Trash2, Edit3, Package,
-  FileCheck2, X, FileText, Check,
+  FileCheck2, X, FileText,
   Layers
 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -21,88 +25,45 @@ import {
   type ChallanLine,
   type VehicleEntry,
   type ChallanType,
-  SEED_CHALLANS
 } from '@/types/transport.types'
 import type { Customer, Item } from '@/types/database.types'
 
-const LS_KEY = 'dd_delivery_challans_list'
-
-function generateChallanNumber(existing: DeliveryChallanRecord[]): string {
-  const seq = existing.length + 1
-  const now = new Date()
-  const fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
-  const fyStr = `${String(fy).slice(-2)}${String(fy + 1).slice(-2)}`
-  return `DC-${fyStr}-${String(seq).padStart(4, '0')}`
-}
-
-function normalizeChallanRecord(c: any): DeliveryChallanRecord {
-  const vehicles: VehicleEntry[] = c.vehicles && c.vehicles.length > 0
-    ? c.vehicles
-    : [
-        {
-          id: 'v-legacy-' + (c.id || crypto.randomUUID()),
-          vehicle_number: c.vehicle_number || '',
-          transporter_name: c.transporter_name,
-          driver_name: c.driver_name,
-          driver_phone: c.driver_phone,
-          lr_number: c.lr_number,
-          eway_bill_number: c.eway_bill_number,
-          allocated_qty: c.total_qty,
-          allocated_weight_mt: c.total_weight_mt,
-        },
-      ]
-
-  const isMulti = c.dispatch_mode === 'multi_vehicle' || vehicles.length > 1
-
-  return {
-    ...c,
-    dispatch_mode: isMulti ? 'multi_vehicle' : 'single',
-    vehicles,
-    place_of_supply: c.place_of_supply || '19 - West Bengal',
-    challan_type: c.challan_type || (isMulti ? 'batch_dispatch_skd_ckd' : 'taxable_goods_movement'),
-    lines: (c.lines || []).map((l: any) => ({
-      ...l,
-      unit_rate: l.unit_rate ?? 0,
-      tax_rate: l.tax_rate ?? 18,
-      taxable_amount: l.taxable_amount ?? ((l.dispatch_qty || 0) * (l.unit_rate || 0)),
-      total_amount: l.total_amount ?? (((l.dispatch_qty || 0) * (l.unit_rate || 0)) * 1.18),
-    })),
-  }
-}
-
-function loadStoredChallans(): DeliveryChallanRecord[] {
-  try {
-    const raw = localStorage.getItem(LS_KEY)
-    if (!raw) {
-      localStorage.setItem(LS_KEY, JSON.stringify(SEED_CHALLANS))
-      return SEED_CHALLANS.map(normalizeChallanRecord)
-    }
-    const parsed = JSON.parse(raw)
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed.map(normalizeChallanRecord)
-    }
-    return SEED_CHALLANS.map(normalizeChallanRecord)
-  } catch {
-    return SEED_CHALLANS.map(normalizeChallanRecord)
-  }
-}
-
-function saveStoredChallans(challans: DeliveryChallanRecord[]) {
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(challans))
-  } catch {}
-}
 
 export function DeliveryChallansPage() {
   const { user } = useAuth()
   const companyId = user?.company_id || ''
 
-  const [challans, setChallans] = useState<DeliveryChallanRecord[]>(loadStoredChallans)
+  const sales = useSalesDocuments()
+  const {challans,orders,quotes} = sales
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [selectedChallan, setSelectedChallan] = useState<DeliveryChallanRecord | null>(null)
   const [combinedPrintChallan, setCombinedPrintChallan] = useState<DeliveryChallanRecord | null>(null)
+  const [params,setParams] = useSearchParams()
+  const from = params.get('from')
+  const sources = [...orders,...quotes]
+  const source = sources.find(d => d.id === from)
+  const { data:bills = [], isSuccess: loaded } = useInvoices(companyId)
   const [isFormOpen, setIsFormOpen] = useState(false)
+  const closeForm = () => {
+    setIsFormOpen(false)
+    setEditingChallan(null)
+    if (from) setParams({}, {replace:true})
+  }
+  const nextNumber = sales.nextNumber('DC')
+  const draft = useMemo<DeliveryChallanRecord | null>(() => {
+    if (!source || ('quote_number' in source && !loaded)) return null
+    const lines = dispatchLines(source,challans,bills)
+    return {
+      id:crypto.randomUUID(), source_id:source.id, order_ref:reference(source),
+      challan_number:nextNumber, date:toInputDate(new Date()),
+      customer_id:source.customer_id || '',customer_name:source.customer_name,
+      customer_phone:source.customer_phone,customer_gstin:source.customer_gstin,
+      site_address:('quote_number' in source && source.shipping_address) || source.site_address || '',
+      vehicle_number:'',status:'draft',challan_type:'taxable_goods_movement',
+      lines,total_qty:lines.reduce((sum,l)=>sum+l.dispatch_qty,0),created_at:new Date().toISOString(),
+    }
+  },[source,loaded,challans,bills,nextNumber])
   const [editingChallan, setEditingChallan] = useState<DeliveryChallanRecord | null>(null)
   const [selectedChallanIds, setSelectedChallanIds] = useState<Set<string>>(new Set())
   const [isConvertModalOpen, setIsConvertModalOpen] = useState(false)
@@ -162,7 +123,7 @@ export function DeliveryChallansPage() {
     const dispatched = challans.filter(c => c.status === 'dispatched').length
     const delivered = challans.filter(c => c.status === 'delivered').length
     const signedPod = challans.filter(c => c.status === 'signed_pod').length
-    const totalDispatchedQty = challans.reduce((sum, c) => sum + (c.status !== 'cancelled' ? c.total_qty : 0), 0)
+    const totalDispatchedQty = challans.reduce((sum, c) => sum + (issued(c) ? c.total_qty : 0), 0)
     const multiVehicleCount = challans.filter(c => c.dispatch_mode === 'multi_vehicle' || (c.vehicles && c.vehicles.length > 1)).length
     return { total, dispatched, delivered, signedPod, totalDispatchedQty, multiVehicleCount }
   }, [challans])
@@ -218,41 +179,59 @@ export function DeliveryChallansPage() {
     }
   }, [selectedChallansList])
 
-  const handleUpdateStatus = (id: string, newStatus: DeliveryChallanRecord['status']) => {
-    setChallans(prev => {
-      const next = prev.map(c => (c.id === id ? { ...c, status: newStatus } : c))
-      saveStoredChallans(next)
-      return next
-    })
+  const canDispatch = (record: DeliveryChallanRecord) => {
+    if (!record.source_id && !record.order_ref) return true
+    const parent = sources.find(d => record.source_id ? d.id === record.source_id : reference(d) === record.order_ref)
+    if (!parent && !record.source_id) return true
+    if (!parent || (parent.customer_id && parent.customer_id !== record.customer_id) || ['cancelled','converted','declined','expired'].includes(parent.status)
+        || ('quote_number' in parent && !loaded)) {
+      toast.error('Check the source document and customer before dispatch.')
+      return false
+    }
+    const remaining = dispatchLines(parent,challans,bills)
+    for (const l of record.lines) {
+      const row = remaining.find(r => r.item_id === l.item_id && (!l.source_line_id || r.source_line_id === l.source_line_id))
+      if (!row || !(l.dispatch_qty > 0) || l.dispatch_qty > row.dispatch_qty) {
+        toast.error(l.item_name + ' exceeds the remaining quantity. Check ' + reference(parent))
+        return false
+      }
+      row.dispatch_qty -= l.dispatch_qty
+    }
+    return true
+  }
+
+  const handleUpdateStatus = async (id: string, newStatus: DeliveryChallanRecord['status']) => {
+    const current = challans.find(c => c.id === id)
+    if (current && newStatus === 'dispatched') {
+      if (!current.vehicle_number.trim()) {
+        setEditingChallan(current)
+        setIsFormOpen(true)
+        return
+      }
+      if (!canDispatch(current)) return
+    }
+    if (!current || !await sales.save({...current,status:newStatus})) return
     toast.success(`Challan updated to ${newStatus.replace('_', ' ').toUpperCase()}`)
   }
 
-  const handleDelete = (id: string) => {
-    if (window.confirm('Delete this delivery challan?')) {
-      setChallans(prev => {
-        const next = prev.filter(c => c.id !== id)
-        saveStoredChallans(next)
-        return next
-      })
+  const handleDelete = async (id: string) => {
+    const current = challans.find(c => c.id === id)
+    if (current && window.confirm('Archive this delivery challan?')) {
+      if (!await sales.save({...current,_archive:true})) return
       setSelectedChallanIds(prev => {
         const next = new Set(prev)
         next.delete(id)
         return next
       })
-      toast.success('Delivery challan deleted')
+      toast.success('Delivery challan archived')
     }
   }
 
-  const handleSaveChallan = (record: DeliveryChallanRecord) => {
-    setChallans(prev => {
-      const exists = prev.some(c => c.id === record.id)
-      const next = exists ? prev.map(c => (c.id === record.id ? record : c)) : [record, ...prev]
-      saveStoredChallans(next)
-      return next
-    })
-    setIsFormOpen(false)
-    setEditingChallan(null)
-    toast.success(editingChallan ? 'Challan updated' : 'Delivery challan issued successfully')
+  const handleSaveChallan = async (record: DeliveryChallanRecord) => {
+    if (!canDispatch(record)) return
+    if (!await sales.save({...editingChallan,...record,challan_number: editingChallan?.challan_number ?? nextNumber})) return
+    closeForm()
+    toast.success(record.status === 'draft' ? 'Challan draft saved' : editingChallan ? 'Challan updated' : 'Delivery challan issued successfully')
   }
 
   // Combined Print for multiple selected challans
@@ -325,11 +304,13 @@ export function DeliveryChallansPage() {
     setCombinedPrintChallan(combinedChallan)
   }
 
+  if (sales.notice) return sales.notice
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-20">
+      <SalesSync sales={sales} />
       <PageHeader
         title="Delivery Challans"
-        subtitle="Go GST compliant dispatch passes, multi-product line items, combined fleet vehicles & gate sign-offs"
+        subtitle="Track dispatches and invoice the remaining quantities for one or more challans."
         icon={Truck}
         action={{
           label: 'Create Delivery Challan',
@@ -438,7 +419,7 @@ export function DeliveryChallansPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
+            <table className="sales-register w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="border-b border-outline-variant bg-surface-container/50 text-xs font-semibold text-outline uppercase tracking-wider">
                   <th className="py-3 px-3 w-10 text-center">
@@ -462,6 +443,7 @@ export function DeliveryChallansPage() {
               <tbody className="divide-y divide-outline-variant">
                 {filteredChallans.map(challan => {
                   const isSelected = selectedChallanIds.has(challan.id)
+                  const unbilled = available(challan,bills)
                   const isMulti = challan.dispatch_mode === 'multi_vehicle' || (challan.vehicles && challan.vehicles.length > 1)
                   const vehicleList = challan.vehicles && challan.vehicles.length > 0
                     ? challan.vehicles
@@ -504,6 +486,9 @@ export function DeliveryChallansPage() {
                                 : 'Taxable Dispatch'}
                             </span>
                           )}
+                          {challan.order_ref && <span className="text-xs text-outline">{challan.order_ref}</span>}
+                          {bills.filter(b => b.status !== 'cancelled' && b.allocations?.some(a => a.key.startsWith(challan.id + ':')))
+                            .map(b => <span key={b.id} className="text-xs text-primary">{b.invoice_number}</span>)}
                           {challan.invoice_ref && (
                             <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded-sm border border-emerald-200 dark:border-emerald-900">
                               Inv: {challan.invoice_ref}
@@ -531,6 +516,9 @@ export function DeliveryChallansPage() {
                         <div className="text-xs text-on-surface font-medium truncate">
                           {challan.lines.map(l => `${l.item_name} (${l.dispatch_qty} ${l.item_unit})`).join(', ')}
                         </div>
+                        {loaded && unbilled.map(l => <div key={l.id} className="text-xs text-primary mt-1">
+                          To invoice · {l.qty} {l.unit} · {l.description}
+                        </div>)}
                         <div className="text-[11px] text-outline mt-0.5 flex items-center gap-2">
                           <span>{challan.lines.length} products</span>
                           {challan.total_taxable_value ? (
@@ -609,6 +597,13 @@ export function DeliveryChallansPage() {
                             <Eye className="h-4 w-4" />
                           </button>
 
+                          {issued(challan) && loaded && !challan.invoice_ref && (
+                            unbilled.length ?
+                            <button className="doc-action" onClick={() => {
+                              setSelectedChallanIds(new Set([challan.id]))
+                              setIsConvertModalOpen(true)
+                            }}>Invoice</button> : <span className="text-xs text-emerald-800">Billed</span>
+                          )}
                           {/* Status Progression */}
                           {challan.status === 'draft' && (
                             <button
@@ -681,7 +676,7 @@ export function DeliveryChallansPage() {
 
       {/* Go GST Style Floating Batch Action Bar */}
       {selectedChallanIds.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700 flex flex-wrap items-center gap-4 max-w-4xl w-[92%] sm:w-auto animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white px-5 py-3 rounded-lg border border-slate-700 flex flex-wrap items-center gap-4 max-w-4xl w-[92%] sm:w-auto animate-in fade-in slide-in-from-bottom-4 duration-200">
           <div className="flex items-center gap-2">
             <span className="bg-primary text-white text-xs font-bold px-2.5 py-1 rounded-full">
               {selectedChallanIds.size} Selected
@@ -698,7 +693,13 @@ export function DeliveryChallansPage() {
             {/* Convert to Sales Invoice (Signature Go GST Bill feature) */}
             <button
               type="button"
-              onClick={() => setIsConvertModalOpen(true)}
+              onClick={() => {
+                if (!loaded || selectedChallansList.some(c => !available(c,bills).length || c.customer_id !== selectedChallansList[0].customer_id)) {
+                  toast.error('Select dispatched challans with unbilled quantities for one customer.')
+                  return
+                }
+                setIsConvertModalOpen(true)
+              }}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors shadow-xs"
             >
               <FileText className="h-3.5 w-3.5" />
@@ -729,36 +730,25 @@ export function DeliveryChallansPage() {
       )}
 
       {/* Create / Edit Challan Modal */}
-      {isFormOpen && (
+      {from && !source && <p role="alert">Source document unavailable for this company.</p>}
+      {source && !loaded && "quote_number" in source && <p role="status">Waiting for invoice balances before dispatch.</p>}
+      {draft && !draft.lines.length && <p role="status">No quantity remains to dispatch.</p>}
+      {(isFormOpen || !!draft?.lines.length) && (
         <DeliveryChallanFormModal
-          existingChallan={editingChallan}
+          existingChallan={editingChallan ?? draft}
           customers={customers}
           items={items}
-          existingChallans={challans}
+          editing={!!editingChallan} nextNumber={nextNumber}
           onSave={handleSaveChallan}
-          onClose={() => {
-            setIsFormOpen(false)
-            setEditingChallan(null)
-          }}
+          onClose={closeForm}
         />
       )}
 
-      {/* Convert Selected Challans to Invoice Modal */}
       {isConvertModalOpen && (
-        <ConvertChallansToInvoiceModal
-          selectedChallans={selectedChallansList}
-          customers={customers}
-          onInvoiceCreated={(invoiceNumber, challanIds) => {
-            setChallans(prev => {
-              const next = prev.map(c => challanIds.includes(c.id) ? { ...c, invoice_ref: invoiceNumber } : c)
-              saveStoredChallans(next)
-              return next
-            })
-            setSelectedChallanIds(new Set())
-            setIsConvertModalOpen(false)
-          }}
-          onClose={() => setIsConvertModalOpen(false)}
-        />
+        <LinkedInvoice docs={selectedChallansList} bills={bills} onClose={() => {
+          setIsConvertModalOpen(false)
+          setSelectedChallanIds(new Set())
+        }} />
       )}
 
       {/* Print Single Challan Modal */}
@@ -780,399 +770,12 @@ export function DeliveryChallansPage() {
   )
 }
 
-// ─── Convert Challans to Invoice Modal (Go GST Bill Workflow) ─────────────────────────
-
-interface ConvertToInvoiceModalProps {
-  selectedChallans: DeliveryChallanRecord[]
-  customers: Customer[]
-  onInvoiceCreated: (invoiceNumber: string, challanIds: string[]) => void
-  onClose: () => void
-}
-
-function ConvertChallansToInvoiceModal({
-  selectedChallans,
-  customers,
-  onInvoiceCreated,
-  onClose,
-}: ConvertToInvoiceModalProps) {
-  const { user } = useAuth()
-  const companyId = user?.company_id || ''
-  const userId = user?.id || ''
-  const queryClient = useQueryClient()
-
-  // Default to customer of first challan
-  const firstCustomer = customers.find(c => c.id === selectedChallans[0]?.customer_id) || {
-    id: selectedChallans[0]?.customer_id || '',
-    name: selectedChallans[0]?.customer_name || 'Customer',
-    gstin: selectedChallans[0]?.customer_gstin || null,
-  }
-
-  const [customerId, setCustomerId] = useState(firstCustomer.id)
-  const [invoiceDate, setInvoiceDate] = useState(toInputDate(new Date()))
-  const [dueDate, setDueDate] = useState(toInputDate(new Date(Date.now() + 15 * 86400000)))
-  const [invoiceType, setInvoiceType] = useState<'gst' | 'non_gst'>('gst')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-
-  // Aggregate line items from all selected delivery challans
-  const aggregatedLines = useMemo(() => {
-    const map = new Map<string, {
-      item_id: string
-      item_name: string
-      item_sku: string
-      item_unit: string
-      hsn_code: string
-      qty: number
-      unit_rate: number
-      tax_rate: number
-    }>()
-
-    for (const c of selectedChallans) {
-      for (const line of c.lines) {
-        const key = line.item_id || line.item_name
-        const existing = map.get(key)
-        const rate = line.unit_rate || (existing ? existing.unit_rate : 35)
-        const taxRate = line.tax_rate ?? 18
-        if (existing) {
-          existing.qty += line.dispatch_qty || 0
-        } else {
-          map.set(key, {
-            item_id: line.item_id || crypto.randomUUID(),
-            item_name: line.item_name,
-            item_sku: line.item_sku,
-            item_unit: line.item_unit || 'Sq.Ft',
-            hsn_code: line.hsn_code || '6810',
-            qty: line.dispatch_qty || 0,
-            unit_rate: rate,
-            tax_rate: taxRate,
-          })
-        }
-      }
-    }
-
-    return Array.from(map.values())
-  }, [selectedChallans])
-
-  const [lines, setLines] = useState(aggregatedLines)
-
-  const handleUpdateLineRate = (idx: number, rate: number) => {
-    setLines(prev => prev.map((l, i) => i === idx ? { ...l, unit_rate: rate } : l))
-  }
-
-  // Calculations
-  const taxableAmount = useMemo(() => {
-    return lines.reduce((sum, l) => sum + (l.qty * l.unit_rate), 0)
-  }, [lines])
-
-  const cgstAmount = useMemo(() => {
-    if (invoiceType === 'non_gst') return 0
-    return Math.round(taxableAmount * 0.09 * 100) / 100
-  }, [taxableAmount, invoiceType])
-
-  const sgstAmount = useMemo(() => {
-    if (invoiceType === 'non_gst') return 0
-    return Math.round(taxableAmount * 0.09 * 100) / 100
-  }, [taxableAmount, invoiceType])
-
-  const totalAmount = useMemo(() => {
-    return taxableAmount + cgstAmount + sgstAmount
-  }, [taxableAmount, cgstAmount, sgstAmount])
-
-  const challanNumbersStr = selectedChallans.map(c => c.challan_number).join(', ')
-
-  const handleConfirmConvert = async () => {
-    if (!customerId) {
-      toast.error('Customer is required')
-      return
-    }
-    setIsSubmitting(true)
-
-    try {
-      // Generate Next Invoice Number
-      const year = new Date().getFullYear().toString().slice(-2)
-      const nextYear = (parseInt(year) + 1).toString()
-      const randSeq = String(Math.floor(Math.random() * 800) + 100).padStart(4, '0')
-      const invoiceNumber = `INV-${year}${nextYear}-${randSeq}`
-
-      const invoiceId = crypto.randomUUID()
-      const invoiceNotes = `Converted from Delivery Challans: ${challanNumbersStr}`
-
-      // Insert into Supabase Invoices
-      const { error: invErr } = await (supabase.from('invoices') as any).insert({
-        id: invoiceId,
-        company_id: companyId || 'co-1',
-        invoice_number: invoiceNumber,
-        type: invoiceType,
-        customer_id: customerId,
-        date: invoiceDate,
-        due_date: dueDate,
-        taxable_amount: taxableAmount,
-        cgst_amount: cgstAmount,
-        sgst_amount: sgstAmount,
-        total_amount: totalAmount,
-        paid_amount: 0,
-        status: 'draft',
-        notes: invoiceNotes,
-        created_by: userId || 'usr-1',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-
-      if (invErr) {
-        console.warn('Supabase invoice insert error, falling back to local storage', invErr)
-      }
-
-      // Insert line items
-      const invoiceLines = lines.map(l => {
-        const lineTaxable = l.qty * l.unit_rate
-        const lineCgst = invoiceType === 'gst' ? Math.round(lineTaxable * 0.09 * 100) / 100 : 0
-        const lineSgst = invoiceType === 'gst' ? Math.round(lineTaxable * 0.09 * 100) / 100 : 0
-        return {
-          id: crypto.randomUUID(),
-          invoice_id: invoiceId,
-          item_id: l.item_id,
-          description: l.item_name,
-          qty: l.qty,
-          rate: l.unit_rate,
-          taxable_amount: lineTaxable,
-          gst_rate: invoiceType === 'gst' ? l.tax_rate : 0,
-          cgst_amount: lineCgst,
-          sgst_amount: lineSgst,
-          line_total: lineTaxable + lineCgst + lineSgst,
-        }
-      })
-
-      await (supabase.from('invoice_lines') as any).insert(invoiceLines)
-
-      // Invalidate query caches
-      queryClient.invalidateQueries({ queryKey: ['sales_invoices'] })
-      queryClient.invalidateQueries({ queryKey: ['invoices'] })
-
-      toast.success(`Generated Tax Invoice ${invoiceNumber} from ${selectedChallans.length} delivery challans!`)
-      onInvoiceCreated(invoiceNumber, selectedChallans.map(c => c.id))
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to generate tax invoice')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 z-50 overflow-hidden">
-      <div className="bg-surface rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col border border-outline-variant overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-outline-variant flex items-center justify-between bg-surface shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 rounded-xl">
-              <FileText className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-on-surface">
-                Convert Delivery Challans to Sales Invoice
-              </h3>
-              <p className="text-xs text-outline mt-0.5">
-                Merge multiple delivery challans into a consolidated GST Tax Invoice (Go GST workflow)
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-5 flex-1">
-          {/* Linked Challans Strip */}
-          <div className="bg-surface-container/40 p-3.5 rounded-xl border border-outline-variant space-y-1.5">
-            <div className="text-xs font-semibold text-outline uppercase tracking-wider">
-              Selected Delivery Challans ({selectedChallans.length})
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {selectedChallans.map(c => (
-                <span
-                  key={c.id}
-                  className="inline-flex items-center gap-1 font-mono text-xs font-bold px-2.5 py-1 bg-surface rounded-md border border-outline-variant text-on-surface shadow-2xs"
-                >
-                  <Truck className="h-3 w-3 text-primary" />
-                  {c.challan_number}
-                  <span className="text-[10px] text-outline font-sans">({c.total_qty} units)</span>
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {/* Invoice Meta Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-on-surface mb-1">
-                Customer / Consignee
-              </label>
-              <select
-                value={customerId}
-                onChange={e => setCustomerId(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-outline-variant rounded-lg bg-surface font-semibold focus:outline-hidden focus:ring-2 focus:ring-primary"
-              >
-                {customers.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {c.gstin ? `(${c.gstin})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-on-surface mb-1">
-                Invoice Date
-              </label>
-              <input
-                type="date"
-                value={invoiceDate}
-                onChange={e => setInvoiceDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-outline-variant rounded-lg bg-surface"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-on-surface mb-1">
-                Payment Due Date
-              </label>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={e => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-outline-variant rounded-lg bg-surface"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-on-surface mb-1">
-                Invoice Type
-              </label>
-              <select
-                value={invoiceType}
-                onChange={e => setInvoiceType(e.target.value as 'gst' | 'non_gst')}
-                className="w-full px-3 py-2 text-sm border border-outline-variant rounded-lg bg-surface font-semibold"
-              >
-                <option value="gst">GST Tax Invoice (CGST + SGST)</option>
-                <option value="non_gst">Non-GST Bill of Supply</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Aggregated Products Table */}
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold text-on-surface uppercase tracking-wider flex items-center gap-1.5">
-              <Package className="h-4 w-4 text-primary" />
-              Consolidated Items to Invoice
-            </h4>
-
-            <div className="border border-outline-variant rounded-xl overflow-hidden shadow-xs">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-outline-variant bg-surface-container/60 text-outline font-semibold uppercase">
-                    <th className="py-2.5 px-3">Product Description</th>
-                    <th className="py-2.5 px-2 text-center w-16">HSN</th>
-                    <th className="py-2.5 px-2 text-right w-24">Billed Qty</th>
-                    <th className="py-2.5 px-2 text-center w-16">Unit</th>
-                    <th className="py-2.5 px-3 text-right w-28">Rate (₹)</th>
-                    <th className="py-2.5 px-3 text-right w-28">Taxable (₹)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-outline-variant">
-                  {lines.map((l, idx) => (
-                    <tr key={idx} className="hover:bg-surface-container/20">
-                      <td className="py-2.5 px-3 font-semibold text-on-surface">
-                        {l.item_name}
-                      </td>
-                      <td className="py-2.5 px-2 text-center font-mono text-outline">
-                        {l.hsn_code}
-                      </td>
-                      <td className="py-2.5 px-2 text-right font-mono font-bold text-on-surface">
-                        {l.qty}
-                      </td>
-                      <td className="py-2.5 px-2 text-center text-outline">
-                        {l.item_unit}
-                      </td>
-                      <td className="py-2.5 px-3 text-right">
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          value={l.unit_rate}
-                          onChange={e => handleUpdateLineRate(idx, Number(e.target.value))}
-                          className="w-24 px-2 py-1 text-xs font-mono font-bold text-right border border-outline-variant rounded-md bg-surface"
-                        />
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-on-surface">
-                        ₹{(l.qty * l.unit_rate).toLocaleString('en-IN')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Pricing Totals Box */}
-          <div className="bg-surface-container/40 p-4 rounded-xl border border-outline-variant space-y-2 text-xs">
-            <div className="flex justify-between text-outline">
-              <span>Subtotal Taxable Amount:</span>
-              <span className="font-mono font-bold text-on-surface">₹{taxableAmount.toLocaleString('en-IN')}</span>
-            </div>
-            {invoiceType === 'gst' && (
-              <>
-                <div className="flex justify-between text-outline">
-                  <span>Central GST (CGST @ 9%):</span>
-                  <span className="font-mono font-semibold text-on-surface">₹{cgstAmount.toLocaleString('en-IN')}</span>
-                </div>
-                <div className="flex justify-between text-outline">
-                  <span>State GST (SGST @ 9%):</span>
-                  <span className="font-mono font-semibold text-on-surface">₹{sgstAmount.toLocaleString('en-IN')}</span>
-                </div>
-              </>
-            )}
-            <div className="flex justify-between pt-2 border-t border-outline-variant text-sm font-bold text-on-surface">
-              <span>Grand Total Payable:</span>
-              <span className="font-mono text-primary text-base font-black">
-                ₹{totalAmount.toLocaleString('en-IN')}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-outline-variant flex items-center justify-between bg-surface shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-on-surface-variant hover:bg-surface-container rounded-lg border border-outline-variant transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={handleConfirmConvert}
-            className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg shadow-sm transition-colors disabled:opacity-50"
-          >
-            <Check className="h-4 w-4" />
-            {isSubmitting ? 'Generating Invoice...' : 'Generate Tax Invoice'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ─── Delivery Challan Form Modal (Go GST Multi-Product & Multi-Vehicle) ───────────────
-
 interface ChallanFormModalProps {
   existingChallan: DeliveryChallanRecord | null
   customers: Customer[]
   items: (Pick<Item, 'id' | 'name' | 'sku' | 'hsn_code'> & { unit?: { symbol: string } })[]
-  existingChallans: DeliveryChallanRecord[]
+  editing: boolean
+  nextNumber: string
   onSave: (record: DeliveryChallanRecord) => void
   onClose: () => void
 }
@@ -1181,10 +784,11 @@ function DeliveryChallanFormModal({
   existingChallan,
   customers,
   items,
-  existingChallans,
+  editing, nextNumber,
   onSave,
   onClose,
 }: ChallanFormModalProps) {
+  const linked = !!existingChallan?.source_id
   const [customerId, setCustomerId] = useState(existingChallan?.customer_id || '')
   const [date, setDate] = useState(existingChallan?.date || toInputDate(new Date()))
   const [siteAddress, setSiteAddress] = useState(existingChallan?.site_address || '')
@@ -1294,10 +898,8 @@ function DeliveryChallanFormModal({
         if (field === 'dispatch_qty' || field === 'unit_rate' || field === 'tax_rate') {
           const qty = Number(field === 'dispatch_qty' ? value : updated.dispatch_qty) || 0
           const rate = Number(field === 'unit_rate' ? value : updated.unit_rate) || 0
-          const tax = Number(field === 'tax_rate' ? value : updated.tax_rate) || 18
-          const taxable = qty * rate
-          updated.taxable_amount = taxable
-          updated.total_amount = Math.round(taxable * (1 + tax / 100))
+          const tax = Number(field === 'tax_rate' ? value : updated.tax_rate) || 0
+          Object.assign(updated, dispatchAmounts(qty,rate,tax))
         }
         return updated
       })
@@ -1390,7 +992,7 @@ function DeliveryChallanFormModal({
     }
 
     if (dispatchMode === 'single') {
-      if (!singleVehicleNo.trim()) {
+      if (targetStatus !== 'draft' && !singleVehicleNo.trim()) {
         toast.error('Vehicle Number is required')
         return
       }
@@ -1402,13 +1004,13 @@ function DeliveryChallanFormModal({
       }
     }
 
-    const invalidLine = lines.find(l => !l.item_id || Number(l.dispatch_qty) <= 0)
-    if (invalidLine) {
+    const invalidLine = lines.find(l => !l.item_id || !(Number(l.dispatch_qty) > 0) || (l.unit_rate ?? 0) < 0)
+    if (!lines.length || invalidLine) {
       toast.error('Please select a product and valid quantity for each line')
       return
     }
 
-    const challanNumber = existingChallan?.challan_number || generateChallanNumber(existingChallans)
+    const challanNumber = existingChallan?.challan_number || nextNumber
 
     // Format primary vehicle string
     const primaryVehicleStr = dispatchMode === 'single'
@@ -1436,10 +1038,11 @@ function DeliveryChallanFormModal({
 
     const finalRecord: DeliveryChallanRecord = {
       id: existingChallan?.id || crypto.randomUUID(),
+      source_id: existingChallan?.source_id,
       challan_number: challanNumber,
       date,
       customer_id: customerId,
-      customer_name: selectedCustomer?.name || 'Customer Site',
+      customer_name: selectedCustomer?.name || existingChallan?.customer_name || 'Customer Site',
       customer_phone: selectedCustomer?.phone || undefined,
       customer_gstin: selectedCustomer?.gstin || undefined,
       site_address: siteAddress,
@@ -1469,17 +1072,17 @@ function DeliveryChallanFormModal({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-hidden">
-      <div className="bg-surface rounded-2xl shadow-2xl max-w-5xl w-full max-h-[94vh] flex flex-col border border-outline-variant overflow-hidden">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-2 sm:p-4 z-50 overflow-hidden">
+      <div className="bg-surface rounded-lg max-w-5xl w-full max-h-[94vh] flex flex-col border border-outline-variant overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-outline-variant flex items-center justify-between bg-surface shrink-0">
           <div>
             <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
               <Truck className="h-5 w-5 text-primary" />
-              {existingChallan ? `Edit Delivery Challan (${existingChallan.challan_number})` : 'New Delivery Challan & Dispatch Pass'}
+              {existingChallan && editing ? `Edit Delivery Challan (${existingChallan.challan_number})` : 'New Delivery Challan & Dispatch Pass'}
             </h3>
             <p className="text-xs text-outline mt-0.5">
-              Go GST &amp; CGST Rule 55 Compliant • Multi-Product Lines &amp; Combined Fleet Logistics
+              {linked ? "From " + orderRef + " · Review quantities and enter vehicle details." : "Enter the customer, vehicle and products for dispatch."}
             </p>
           </div>
           <button
@@ -1507,11 +1110,12 @@ function DeliveryChallanFormModal({
                 </label>
                 <select
                   required
-                  value={customerId}
+                  disabled={linked && !!existingChallan?.customer_id} value={customerId}
                   onChange={e => handleSelectCustomer(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-outline-variant rounded-lg bg-surface font-semibold focus:outline-hidden focus:ring-2 focus:ring-primary"
                 >
                   <option value="">-- Choose Customer --</option>
+                  {linked && !selectedCustomer && <option value={customerId}>{existingChallan?.customer_name}</option>}
                   {customers.map(c => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.city}) — GSTIN: {c.gstin || 'Unregistered'}
@@ -1572,11 +1176,11 @@ function DeliveryChallanFormModal({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-semibold text-on-surface mb-1">
-                    Sales Order Ref
+                    Order / quotation ref
                   </label>
                   <input
                     type="text"
-                    value={orderRef}
+                    readOnly={linked} value={orderRef}
                     onChange={e => setOrderRef(e.target.value)}
                     placeholder="SO-2425-XXXX"
                     className="w-full px-2.5 py-2 text-xs font-mono border border-outline-variant rounded-lg bg-surface"
@@ -1637,7 +1241,7 @@ function DeliveryChallanFormModal({
                       : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
-                  🚚 Single Vehicle
+                  Single vehicle
                 </button>
                 <button
                   type="button"
@@ -1648,7 +1252,7 @@ function DeliveryChallanFormModal({
                       : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
-                  🚛 Multi-Vehicle Fleet
+                  Multi-vehicle fleet
                 </button>
               </div>
             </div>
@@ -1895,13 +1499,13 @@ function DeliveryChallanFormModal({
                   Concrete Finished Products Dispatched (Multi-Product Lines)
                 </h4>
                 <p className="text-[11px] text-outline mt-0.5">
-                  Itemized quantities, HSN codes, unit rates &amp; GST taxable amounts (Go GST compliant)
+                  Itemized quantities, HSN codes, unit rates &amp; GST taxable amounts
                 </p>
               </div>
 
               <button
                 type="button"
-                onClick={addLine}
+                hidden={linked} disabled={linked} onClick={addLine}
                 className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 rounded-lg transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -1932,11 +1536,12 @@ function DeliveryChallanFormModal({
                         <td className="py-2.5 px-3">
                           <select
                             required
-                            value={line.item_id}
+                            disabled={linked} value={line.item_id}
                             onChange={e => handleSelectItem(line.id, e.target.value)}
                             className="w-full px-2 py-1.5 text-xs font-semibold border border-outline-variant rounded-md bg-surface"
                           >
                             <option value="">-- Choose Finished Product --</option>
+                            {linked && !items.some(i => i.id === line.item_id) && <option value={line.item_id}>{line.item_name}</option>}
                             {items.map(i => (
                               <option key={i.id} value={i.id}>
                                 {i.name} ({i.sku})
@@ -1972,6 +1577,7 @@ function DeliveryChallanFormModal({
                             type="number"
                             min="1"
                             required
+                            aria-label={'Dispatch quantity for ' + line.item_name}
                             value={line.dispatch_qty || ''}
                             onChange={e => updateLine(line.id, 'dispatch_qty', Number(e.target.value))}
                             className="w-full px-2 py-1.5 text-xs font-mono font-bold text-right border border-outline-variant rounded-md bg-surface"
@@ -2065,7 +1671,7 @@ function DeliveryChallanFormModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-3.5 border-t border-outline-variant flex items-center justify-between bg-surface shrink-0">
+        <div className="px-3 sm:px-6 py-3.5 border-t border-outline-variant flex flex-wrap gap-2 items-center justify-between bg-surface shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -2087,7 +1693,7 @@ function DeliveryChallanFormModal({
               className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-primary hover:bg-primary/90 rounded-lg shadow-sm transition-colors"
             >
               <Truck className="h-4 w-4" />
-              Dispatch &amp; Generate Gate Pass
+              Dispatch<span className="hidden sm:inline"> &amp; Generate Gate Pass</span>
             </button>
           </div>
         </div>

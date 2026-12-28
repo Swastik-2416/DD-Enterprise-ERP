@@ -351,7 +351,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: SidebarP
       <aside
         className={cn(
           'fixed top-0 left-0 h-full z-40 flex flex-col select-none',
-          'bg-white border-r border-slate-200 shadow-sm',
+          'bg-surface border-r border-outline-variant shadow-sm',
           'transition-[width,transform] duration-300 ease-in-out',
           collapsed ? 'w-[64px]' : 'w-[264px]',
           open ? 'translate-x-0' : '-translate-x-full',
@@ -360,7 +360,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapse }: SidebarP
       >
         {/* Brand Header */}
         <div className={cn(
-          'border-b border-slate-200 shrink-0 bg-slate-50',
+          'border-b border-slate-200 shrink-0 bg-surface',
           collapsed ? 'p-3' : 'p-4'
         )}>
           <div className={cn(

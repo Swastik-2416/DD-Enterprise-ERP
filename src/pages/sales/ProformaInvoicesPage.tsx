@@ -1,3 +1,4 @@
+import { useInvoices } from './InvoicesPage'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -19,9 +20,21 @@ import type { Invoice, InvoiceLine, Customer, Item, DocumentStatus } from '@/typ
 
 const LS_PROFORMA_KEY = 'dd_proforma_invoices'
 
-interface ProformaRecord extends Invoice {
-  customer: Customer
-  lines?: (InvoiceLine & { item?: Item & { unit?: { symbol: string } } })[]
+type ProformaCustomer = Pick<Customer,'id'|'company_id'|'name'|'gstin'|'phone'|'address'|'city'|'state'|'is_active'|'credit_limit'|'created_at'> & {
+  pincode?: string | null; credit_days?: number; updated_at?: string
+}
+type ProformaLine = Omit<InvoiceLine,'item'> & {
+  igst_amount?:number
+  item?: Omit<Partial<Item>,'unit'> & {
+    unit?: {id:string;symbol:string}; cost_price?:number; reorder_level?:number; updated_at?:string
+  }
+}
+interface ProformaRecord extends Omit<Invoice,'customer'|'status'|'created_by'> {
+  customer: ProformaCustomer
+  status: DocumentStatus | 'converted'
+  created_by: string | null
+  igst_amount?: number
+  lines?: ProformaLine[]
   project_name?: string
   payment_terms?: string
   freight_terms?: string
@@ -308,7 +321,7 @@ export function ProformaInvoicesPage() {
         .from('invoices')
         .select(`
           *,
-          customer:customers(id, name, gstin, phone, address, city, state, pincode)
+          customer:customers(*), lines:invoice_lines(*,item:items(*,unit:units(id,symbol)))
         `)
         .eq('company_id', companyId)
         .eq('type', 'proforma')
@@ -324,15 +337,13 @@ export function ProformaInvoicesPage() {
   })
 
   // Merged proformas: DB proformas + Local storage proformas (avoiding duplicates)
+  const {data:bills = []} = useInvoices(companyId)
   const proformas = useMemo(() => {
-    if (dbProformas && dbProformas.length > 0) {
-      // Merge with any local ones not in DB
-      const dbIds = new Set(dbProformas.map(p => p.id))
-      const extraLocal = localProformas.filter(p => !dbIds.has(p.id))
-      return [...dbProformas, ...extraLocal]
-    }
-    return localProformas
-  }, [dbProformas, localProformas])
+    const ids = new Set(dbProformas?.map(p => p.id))
+    const all = [...(dbProformas ?? []), ...localProformas.filter(p => !ids.has(p.id))]
+    return all.map(p => bills.some(b => b.status !== 'cancelled' && b.allocations?.some(a => a.key.startsWith(p.id + ':')))
+      ? {...p,status:'converted' as const} : p)
+  }, [dbProformas, localProformas,bills])
 
   // Customers Query
   const { data: customers = [] } = useQuery({
@@ -403,21 +414,17 @@ export function ProformaInvoicesPage() {
   }, [proformas])
 
   // Status update handler
-  const handleUpdateStatus = (id: string, newStatus: DocumentStatus) => {
+  const handleUpdateStatus = async (id: string, newStatus: DocumentStatus) => {
     // Update local state
     const updated = localProformas.map(p => p.id === id ? { ...p, status: newStatus } : p)
     setLocalProformas(updated)
     saveStoredProformas(updated)
 
-    // Try Supabase update
-    supabase
-      .from('invoices')
-      .update({ status: newStatus, updated_at: new Date().toISOString() })
-      .eq('id', id)
-      .then(() => {
-        queryClient.invalidateQueries({ queryKey: ['proforma_invoices', companyId] })
-      })
-      .catch(() => {})
+    if (dbProformas?.some(p => p.id === id)) {
+      const {error} = await (supabase.from('invoices') as any).update({status:newStatus}).eq('id',id)
+      if (error) return toast.error(error.message)
+      queryClient.invalidateQueries({queryKey:['proforma_invoices',companyId]})
+    }
 
     toast.success(`Proforma status updated to "${newStatus}"`)
     if (selectedProforma && selectedProforma.id === id) {
@@ -426,21 +433,18 @@ export function ProformaInvoicesPage() {
   }
 
   // Delete handler
-  const handleDeleteProforma = (id: string, number: string) => {
+  const handleDeleteProforma = async (id: string, number: string) => {
     if (!window.confirm(`Are you sure you want to delete Proforma Invoice ${number}?`)) return
 
     const updated = localProformas.filter(p => p.id !== id)
     setLocalProformas(updated)
     saveStoredProformas(updated)
 
-    supabase
-      .from('invoices')
-      .delete()
-      .eq('id', id)
-      .then(() => {
-        queryClient.invalidateQueries({ queryKey: ['proforma_invoices', companyId] })
-      })
-      .catch(() => {})
+    if (dbProformas?.some(p => p.id === id)) {
+      const {error} = await supabase.from('invoices').delete().eq('id',id)
+      if (error) return toast.error(error.message)
+      queryClient.invalidateQueries({queryKey:['proforma_invoices',companyId]})
+    }
 
     toast.success(`Proforma ${number} deleted`)
     if (selectedProforma?.id === id) setSelectedProforma(null)
@@ -474,11 +478,17 @@ export function ProformaInvoicesPage() {
         notes: `Generated from Proforma Invoice ${proforma.invoice_number}. Project: ${proforma.project_name || 'N/A'}`
       }
 
-      await supabase.from('invoices').insert(invoicePayload)
-
-      // Mark proforma as converted
-      handleUpdateStatus(proforma.id, 'converted')
-      setConvertingProforma(null)
+      if (!proforma.lines?.length) throw new Error('This proforma has no lines to invoice.')
+      const entries = proforma.lines.map(l => ({
+        source_key:proforma.id + ':' + l.id, available_qty:l.qty,
+        item_id:l.item_id, description:l.description, qty:l.qty, rate:l.rate, gst_rate:l.gst_rate,
+      }))
+      const { error } = await (supabase as any).rpc('convert_sales_document', {
+        header:invoicePayload, entries, previous:entries.map(l => ({key:l.source_key,used:0})),
+      })
+      if (error) throw error
+      queryClient.invalidateQueries({queryKey:['sales_invoices',companyId]})
+      setSelectedProforma(null)
 
       toast.success(
         (t) => (
@@ -512,15 +522,8 @@ export function ProformaInvoicesPage() {
         title="Proforma Invoices"
         subtitle="Commercial estimates, advance billing requests & customer approval invoices prior to dispatch"
         icon={FileText}
-      >
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-xl font-semibold text-sm hover:opacity-90 shadow-sm transition-all"
-        >
-          <Plus className="h-4 w-4" />
-          New Proforma Invoice
-        </button>
-      </PageHeader>
+        action={{label:'New Proforma Invoice',icon:Plus,onClick:() => setShowCreateModal(true)}}
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -958,7 +961,7 @@ export function ProformaInvoicesPage() {
 // ─── Create Proforma Modal Subcomponent ─────────────────────────────────────
 
 interface CreateProformaModalProps {
-  customers: Customer[]
+  customers: ProformaCustomer[]
   items: (Item & { unit?: { symbol: string } })[]
   existingCount: number
   onClose: () => void
@@ -1104,15 +1107,15 @@ function CreateProformaModal({
     }
 
     const proformaId = `pi-${Date.now()}`
-    const resolvedCustomer: Customer = {
+    const resolvedCustomer: ProformaCustomer = {
       id: customerId || `cust-${Date.now()}`,
       company_id: companyId,
       name: finalCustName,
-      phone: customerPhone || null,
+      phone: customerPhone || '',
       gstin: customerGstin || null,
-      address: customerAddress || null,
-      city: customerCity || null,
-      state: customerState || null,
+      address: customerAddress || '',
+      city: customerCity || '',
+      state: customerState || '',
       pincode: customerPincode || null,
       is_active: true,
       credit_days: 0,
@@ -1121,7 +1124,7 @@ function CreateProformaModal({
       updated_at: new Date().toISOString()
     }
 
-    const resolvedLines: (InvoiceLine & { item?: Item & { unit?: { symbol: string } } })[] = lines.map(l => {
+    const resolvedLines: ProformaLine[] = lines.map(l => {
       const q = Number(l.qty) || 0
       const r = Number(l.rate) || 0
       const taxVal = q * r
@@ -1185,25 +1188,7 @@ function CreateProformaModal({
       lines: resolvedLines
     }
 
-    // Try saving to Supabase
-    supabase.from('invoices').insert({
-      id: newProforma.id,
-      company_id: newProforma.company_id,
-      invoice_number: newProforma.invoice_number,
-      type: 'proforma',
-      customer_id: newProforma.customer_id,
-      date: newProforma.date,
-      due_date: newProforma.due_date,
-      taxable_amount: newProforma.taxable_amount,
-      cgst_amount: newProforma.cgst_amount,
-      sgst_amount: newProforma.sgst_amount,
-      igst_amount: 0,
-      total_amount: newProforma.total_amount,
-      paid_amount: 0,
-      status: newProforma.status,
-      notes: newProforma.notes
-    }).then(() => {})
-
+    // Local proformas support free-text customers and products without database IDs.
     onCreated(newProforma)
   }
 
