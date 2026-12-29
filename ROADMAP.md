@@ -48,19 +48,19 @@
 
 ---
 
-## 🔄 Phase 2 — Full Functional Backend & Live Data (UPCOMING)
+## Phase 2 — Backend and live data
 
 > Goal: Make every module fully functional with real database reads/writes. The app should be able to create, edit, delete, and list all real data without using any mock/demo data.
 
-**Estimated Timeline:** 4–6 weeks
+**Deployment note** — The staff and password forms use Supabase Auth. Configure custom SMTP before inviting addresses outside the Supabase project team. Test delivery to a staff mailbox before rollout.
 
 ---
 
 ### 2.1 — Authentication & User Management
-- [ ] **User Management page** — Managers can create/deactivate accounts for other staff members
-- [ ] **Password reset flow** — Send password reset emails via Supabase
-- [ ] **Profile page** — Allow users to update their own name and avatar
-- [ ] **Session timeout** — Auto log out after a period of inactivity for security
+- [x] **User Management page** — Managers invite accountants by verified email, revoke pending invitations and deactivate or reactivate staff under Account menu → Staff accounts
+- [x] **Password reset flow** — Request a Supabase recovery link and set a new password
+- [x] **Profile page** — Allow users to update their own name and avatar
+- [x] **Session timeout** — Sign out after 30 minutes without activity across browser tabs
 
 ---
 
@@ -104,7 +104,7 @@
 - [x] **Auto invoice numbering** — Generate sequential invoice numbers per financial year (e.g., INV-2425-0001)
 - [x] **View / List Invoices** — Paginated table with search and filter by status/customer
 - [x] **Submit → Approve → Post workflow** — Posting must reduce stock automatically
-- [ ] **Sales Returns** — Create a return/credit note against an existing invoice to add back stock
+- [x] **Sales Returns** — Post partial returns by invoice line, restore stock and credit the customer ledger in one transaction
 - [x] **Printable Invoice (PDF)** — Generate a professional GST-compliant PDF invoice with company logo and details
 
 ---
@@ -157,8 +157,8 @@
 ### 2.12 — Audit & Security
 - [x] **Audit Log Viewer** — UI to browse the `audit_logs` table: who changed what record, and when, with visual JSON diff inspector and CSV export
 - [x] **User Profile & Security** — Personal profile editor (name, email, phone, designation), password change with strength validation, role permissions breakdown, and operational preferences
-- [ ] **Row Level Security (RLS)** — Enable and write Supabase RLS policies so each company's data is isolated
-- [ ] **Manager-only actions** — Restrict approval and posting actions strictly to the `manager` role in UI and database
+- [x] **Row Level Security (RLS)** — Enable and write Supabase RLS policies so each company's data is isolated
+- [x] **Manager-only actions** — Restrict approval and posting actions strictly to the `manager` role in UI and database
 
 ---
 
@@ -166,7 +166,6 @@
 
 > Goal: Empower management with executive business intelligence, real-time alert notifications, and a responsive mobile/PWA experience for floor supervisors.
 
-**Estimated Timeline:** 4–6 weeks (begins after Phase 2 is complete)
 
 ---
 

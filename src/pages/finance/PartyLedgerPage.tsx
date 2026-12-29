@@ -95,7 +95,7 @@ export function PartyLedgerPage({ partyType }: PartyLedgerPageProps) {
       if (isCustomer) {
         const { data, error } = await supabase
           .from('invoices')
-          .select('*')
+          .select('*, returns:sales_returns(number,amount,created_at,reason)')
           .eq('company_id', companyId)
           .eq('customer_id', effectivePartyId)
           .in('status', ['posted', 'approved'])
@@ -159,6 +159,17 @@ export function PartyLedgerPage({ partyType }: PartyLedgerPageProps) {
     documents.forEach((doc: any) => {
       const amount = Number(doc.total_amount) || 0
       if (isCustomer) {
+        for (const note of doc.returns || []) {
+          rawEvents.push({
+            date: new Date(note.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+            createdAt: note.created_at,
+            docNumber: 'CN-' + note.number,
+            docType: 'Credit note',
+            description: doc.invoice_number + ' · ' + note.reason,
+            debit: 0,
+            credit: Number(note.amount),
+          })
+        }
         // Customer billed: Debit customer
         rawEvents.push({
           date: doc.date,

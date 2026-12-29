@@ -24,7 +24,7 @@ import {
 const STORAGE_KEY = 'dd_purchase_returns_list'
 
 export function PurchaseReturnsPage() {
-  const { user } = useAuth()
+  const { user, isManager } = useAuth()
   const companyId = user?.company_id || ''
 
   // 1. Returns list from local cache or seed
@@ -161,6 +161,7 @@ export function PurchaseReturnsPage() {
 
   // Handle Post Return
   const handlePostReturn = async (ret: PurchaseReturn) => {
+    if (!isManager) return
     const updated = returns.map(r => {
       if (r.id === ret.id) {
         return {
@@ -190,6 +191,7 @@ export function PurchaseReturnsPage() {
 
   // Handle Create Return
   const handleCreateReturn = async (status: 'draft' | 'posted') => {
+    if (status === 'posted' && !isManager) return
     const validLines = returnLines.filter(l => l.return_qty > 0)
     if (validLines.length === 0) {
       toast.error('Please enter a return quantity greater than 0 for at least one item')
@@ -504,7 +506,7 @@ export function PurchaseReturnsPage() {
                         >
                           <Printer className="h-4 w-4" />
                         </button>
-                        {r.status === 'draft' && (
+                        {isManager && r.status === 'draft' && (
                           <button
                             onClick={() => handlePostReturn(r)}
                             className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold transition-colors shadow-xs"
@@ -677,6 +679,7 @@ export function PurchaseReturnsPage() {
                 >
                   Save as Draft
                 </button>
+                {isManager && (
                 <button
                   type="button"
                   onClick={() => handleCreateReturn('posted')}
@@ -684,6 +687,7 @@ export function PurchaseReturnsPage() {
                 >
                   Post Debit Note & Deduct Stock
                 </button>
+                )}
               </div>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { netSale, amountDue } from '@/lib/receivables'
 import { useMemo } from 'react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
@@ -216,7 +217,7 @@ export function DashboardPage() {
 
   // Revenue (posted sales invoices)
   const postedSales = salesInvoices.filter(i => i.status === 'posted')
-  const totalRevenue = postedSales.reduce((s, i) => s + (Number(i.total_amount) || 0), 0)
+  const totalRevenue = postedSales.reduce((s, i) => s + netSale(i), 0)
 
   // Purchases (posted purchase bills)
   const postedPurchases = purchaseInvoices.filter(i => i.status === 'posted')
@@ -225,7 +226,7 @@ export function DashboardPage() {
   // Customer Receivables (active non-cancelled invoices)
   const activeSales = salesInvoices.filter(i => i.status !== 'cancelled')
   const totalReceivables = activeSales.reduce((s, i) => {
-    const due = (Number(i.total_amount) || 0) - (Number(i.paid_amount) || 0)
+    const due = amountDue(i)
     return s + Math.max(0, due)
   }, 0)
 
@@ -251,7 +252,7 @@ export function DashboardPage() {
       if (!inv.date) return
       const monthPart = inv.date.slice(5, 7) // 'YYYY-MM-DD'
       if (monthlyMap[monthPart]) {
-        monthlyMap[monthPart].revenue += Number(inv.total_amount) || 0
+        monthlyMap[monthPart].revenue += netSale(inv)
       }
     })
 

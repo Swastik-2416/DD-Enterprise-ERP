@@ -1,3 +1,4 @@
+import { amountDue, netSale } from '@/lib/receivables'
 import { Link } from 'react-router-dom'
 import { available, type Bill } from '@/lib/workflows'
 import type { DeliveryChallanRecord } from '@/types/transport.types'
@@ -64,7 +65,7 @@ export function useInvoices(companyId: string) {
   })
 }
 
-function useInvoiceLines(invoiceId: string | null) {
+export function useInvoiceLines(invoiceId: string | null) {
   return useQuery({
     queryKey: ['invoice_lines', invoiceId],
     queryFn: async () => {
@@ -163,7 +164,7 @@ export function InvoicesPage() {
   // Aggregates for genuine tax invoices
   const totalSales = taxInvoices.reduce((s, i) => s + (Number(i.total_amount) || 0), 0)
   const totalCollected = taxInvoices.reduce((s, i) => s + (Number(i.paid_amount) || 0), 0)
-  const totalOutstanding = Math.max(0, totalSales - totalCollected)
+  const totalOutstanding = taxInvoices.reduce((sum, i) => sum + amountDue(i), 0)
   const totalOutputGst = taxInvoices.reduce(
     (s, i) => s + (Number(i.cgst_amount) || 0) + (Number(i.sgst_amount) || 0),
     0
@@ -358,7 +359,7 @@ export function InvoicesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        actions={<Link className="doc-action" to="/sales/delivery-challans">Invoice from challans</Link>}
+        actions={<><Link className="doc-action" to="/sales/delivery-challans">Invoice from challans</Link><Link className="doc-action" to="/sales/credit-notes">Sales returns</Link></>}
         title="Sales Invoices"
         subtitle="Manage GST tax invoices, paver block dispatches, customer billing, and receivables"
         action={
@@ -500,7 +501,7 @@ export function InvoicesPage() {
               </thead>
               <tbody className="divide-y divide-outline-variant/60">
                 {filtered.map(inv => {
-                  const balance = Math.max(0, (Number(inv.total_amount) || 0) - (Number(inv.paid_amount) || 0))
+                  const balance = amountDue(inv)
                   return (
                     <tr key={inv.id} className="hover:bg-background/50 transition-colors">
                       <td data-label="Invoice" className="py-3 px-4 font-mono font-semibold text-primary">
@@ -539,10 +540,11 @@ export function InvoicesPage() {
                       </td>
                       <td data-label="Total" className="py-3 px-4 text-right font-bold text-on-surface">
                         {formatCurrency(inv.total_amount)}
+                        {!!inv.credited_amount && <p className="text-xs font-normal">Credit {formatCurrency(inv.credited_amount)}</p>}
                       </td>
                       <td data-label="Balance due" className="py-3 px-4 text-right">
                         {balance === 0 ? (
-                          <span className="text-xs text-emerald-600 font-semibold">Fully Paid</span>
+                          <span className="text-xs text-emerald-600 font-semibold">{netSale(inv) < inv.paid_amount ? 'Credit ' + formatCurrency(inv.paid_amount - netSale(inv)) : inv.credited_amount ? 'Settled' : 'Fully Paid'}</span>
                         ) : (
                           <span className="font-bold text-amber-600">{formatCurrency(balance)}</span>
                         )}

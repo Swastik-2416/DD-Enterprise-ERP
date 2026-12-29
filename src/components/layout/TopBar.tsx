@@ -81,7 +81,7 @@ export function TopBar({ onMenuClick, title }: TopBarProps) {
             className="flex items-center gap-2 px-3 py-2 hover:bg-surface-container rounded-lg transition-colors"
           >
             <div className="h-7 w-7 rounded-full bg-primary flex items-center justify-center">
-              <User className="h-4 w-4 text-white" />
+              {user?.avatar_url ? <img src={user.avatar_url} alt="" className="rounded-full" /> : <User className="h-4 w-4 text-white" />}
             </div>
             <div className="hidden sm:block text-left">
               <p className="text-sm font-medium text-on-surface leading-none">{user?.full_name}</p>
@@ -115,6 +115,12 @@ export function TopBar({ onMenuClick, title }: TopBarProps) {
                     <User className="h-4 w-4 text-primary" />
                     <span>My Profile & Security</span>
                   </Link>
+                  {user?.role === 'manager' && (
+                    <Link to="/settings/staff" onClick={() => setDropdownOpen(false)}
+                      className="block px-4 py-2 text-xs font-medium hover:bg-surface-container">
+                      Staff accounts
+                    </Link>
+                  )}
                 </div>
 
                 <div className="border-t border-outline-variant pt-1">

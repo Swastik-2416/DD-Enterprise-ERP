@@ -119,6 +119,7 @@ function GRNForm({ suppliers, items, onSave, onCancel }: GRNFormProps) {
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<GRNLine[]>([emptyLine()])
   const [images, setImages] = useState<{ file: File; preview: string }[]>([])
+  const { isManager } = useAuth()
   const [saving, setSaving] = useState(false)
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
   const [itemSearch, setItemSearch] = useState<Record<string, string>>({})
@@ -152,6 +153,7 @@ function GRNForm({ suppliers, items, onSave, onCancel }: GRNFormProps) {
   }
 
   const handleSave = async (status: DocumentStatus) => {
+    if (status !== 'draft' && !isManager) return
     if (!supplierId) { toast.error('Please select a Vendor'); return }
     if (!date) { toast.error('Please select a date'); return }
     const validLines = lines.filter(l => l.item_id && l.received_qty > 0)
@@ -399,9 +401,11 @@ function GRNForm({ suppliers, items, onSave, onCancel }: GRNFormProps) {
               <button type="button" onClick={() => handleSave('draft')} disabled={saving} className="inline-flex items-center gap-2 px-4 py-2.5 bg-surface-container hover:bg-outline-variant/30 text-on-surface text-sm font-medium rounded-lg border border-outline-variant transition-colors disabled:opacity-50">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} Save as Draft
               </button>
+              {isManager && (
               <button type="button" onClick={() => handleSave('approved')} disabled={saving} className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary/90 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 shadow-sm">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Approve & Post
               </button>
+              )}
             </div>
           </div>
         </div>

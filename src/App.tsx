@@ -3,6 +3,8 @@ import { AppShell } from '@/components/layout/AppShell'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 
 // Pages
+import { StaffPage } from '@/pages/settings/StaffPage'
+import { SalesReturnsPage } from '@/pages/sales/SalesReturnsPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { DashboardPage } from '@/pages/dashboard/DashboardPage'
 import { ItemsPage } from '@/pages/master/ItemsPage'
@@ -99,10 +101,8 @@ export default function App() {
           <Route path="sales/proforma-invoices" element={<ProformaInvoicesPage />} />
           <Route path="sales/invoices" element={<InvoicesPage />} />
           <Route path="sales/delivery-challans" element={<DeliveryChallansPage />} />
-          {/* <Route
-            path="sales/credit-notes"
-            element={<PlaceholderPage title="Credit Notes" subtitle="Sales returns, rate adjustments & breakage allowances" />}
-          /> */}
+          <Route path="sales/credit-notes" element={<SalesReturnsPage />} />
+          <Route path="settings/staff" element={<StaffPage />} />
 
           {/* Payments */}
           <Route path="payments/inward" element={<CustomerReceiptsPage />} />

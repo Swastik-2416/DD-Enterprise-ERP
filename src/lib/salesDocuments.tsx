@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useCompany } from '@/contexts/CompanyContext'
 import type { QuotationRecord, SalesOrderRecord } from '@/types/sales.types'
 import type { DeliveryChallanRecord, VehicleEntry } from '@/types/transport.types'
-import { supabase } from './supabase'
+import { operations, supabase } from './supabase'
 import { reference, reconcile } from './workflows'
 
 type SalesDocument = QuotationRecord | SalesOrderRecord | DeliveryChallanRecord
@@ -134,7 +134,7 @@ export function useSalesDocuments() {
     pending.current = true
     setSaving(true)
     try {
-      const {error} = await (supabase as any).rpc('save_sales_documents',{tenant,changes})
+      const {error} = await operations.rpc('save_sales_documents',{tenant,changes})
       if (error) throw error
       await client.invalidateQueries({queryKey})
       return true

@@ -1,3 +1,4 @@
+import { amountDue } from '@/lib/receivables'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -295,7 +296,7 @@ export function ExecutiveAnalyticsPage() {
 
     // Receivables
     const liveReceivables = salesInvoices.reduce((s, i) => {
-      const due = (Number(i.total_amount) || 0) - (Number(i.paid_amount) || 0)
+      const due = amountDue(i)
       return s + Math.max(0, due)
     }, 0)
     const totalReceivablesDue = liveReceivables > 0 ? liveReceivables : 200500
@@ -369,7 +370,7 @@ export function ExecutiveAnalyticsPage() {
           custMap[cId] = { revenue: 0, volume: 0, count: 0, due: 0, name: cName, city: cCity }
         }
         const val = Number(inv.taxable_amount || inv.total_amount) || 0
-        const due = (Number(inv.total_amount) || 0) - (Number(inv.paid_amount) || 0)
+        const due = amountDue(inv)
         custMap[cId].revenue += val
         custMap[cId].volume += Math.round(val / 35)
         custMap[cId].count += 1

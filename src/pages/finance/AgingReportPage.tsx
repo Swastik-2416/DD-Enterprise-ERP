@@ -1,3 +1,4 @@
+import { netSale } from '@/lib/receivables'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -116,7 +117,7 @@ export function AgingReportPage() {
       })
 
       salesInvoices.forEach(inv => {
-        const totalAmt = Number(inv.total_amount) || 0
+        const totalAmt = netSale(inv)
         const paidAmt = Number(inv.paid_amount) || 0
         const due = totalAmt - paidAmt
 

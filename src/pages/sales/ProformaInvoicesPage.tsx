@@ -415,6 +415,7 @@ export function ProformaInvoicesPage() {
 
   // Status update handler
   const handleUpdateStatus = async (id: string, newStatus: DocumentStatus) => {
+    if (!isManager && (newStatus === 'approved' || newStatus === 'posted')) return
     // Update local state
     const updated = localProformas.map(p => p.id === id ? { ...p, status: newStatus } : p)
     setLocalProformas(updated)
@@ -893,7 +894,7 @@ export function ProformaInvoicesPage() {
                 >
                   <option value="draft">Draft</option>
                   <option value="submitted">Sent / Submitted</option>
-                  <option value="approved">Approved</option>
+                  {isManager && <option value="approved">Approved</option>}
                   <option value="converted">Converted</option>
                   <option value="cancelled">Cancelled</option>
                 </select>

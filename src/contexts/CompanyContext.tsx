@@ -97,7 +97,7 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth()
   const [company, setCompany] = useState<CompanySettings>(() => {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY)
+      const stored = user && localStorage.getItem(STORAGE_KEY + user.company_id)
       if (stored) {
         return { ...DEFAULT_COMPANY_SETTINGS, ...JSON.parse(stored) }
       }
@@ -114,6 +114,15 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
       try {
         setLoading(true)
         const targetCompanyId = user?.company_id
+        if (!targetCompanyId) {
+          setCompany(DEFAULT_COMPANY_SETTINGS)
+          return
+        }
+        const cached = localStorage.getItem(STORAGE_KEY + targetCompanyId) || localStorage.getItem(STORAGE_KEY)
+        if (cached) {
+          const previous = JSON.parse(cached)
+          if (previous.id === targetCompanyId) setCompany({ ...DEFAULT_COMPANY_SETTINGS, ...previous })
+        }
 
         let query = supabase.from('companies').select('*')
         if (targetCompanyId && targetCompanyId !== 'co-1') {
@@ -140,7 +149,7 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
               created_at: comp.created_at || prev.created_at,
             }
             try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
+              localStorage.setItem(STORAGE_KEY + targetCompanyId, JSON.stringify(merged))
             } catch {}
             return merged
           })
@@ -165,7 +174,7 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
         const nextSettings: CompanySettings = { ...company, ...updates }
         setCompany(nextSettings)
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSettings))
+          localStorage.setItem(STORAGE_KEY + user?.company_id, JSON.stringify(nextSettings))
         } catch {}
 
         // Attempt Supabase update for standard columns

@@ -16,3 +16,13 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
     autoRefreshToken: true,
   },
 })
+
+// Supply the relationship metadata required by supabase-js for the typed operations here.
+type Operations = {
+  public: {
+    Tables: Pick<Database['public']['Tables'], 'sales_returns' | 'staff_invitations' | 'sales_documents'>
+    Views: Record<never, never>
+    Functions: Database['public']['Functions']
+  }
+}
+export const operations = supabase as unknown as import('@supabase/supabase-js').SupabaseClient<Operations>

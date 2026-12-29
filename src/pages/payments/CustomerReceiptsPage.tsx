@@ -1,3 +1,4 @@
+import { netSale, amountDue } from '@/lib/receivables'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -490,7 +491,7 @@ function RecordCustomerReceiptModal({
   const { data: customerInvoices = [] } = useCustomerInvoices(companyId, customerId)
 
   const unpaidInvoices = customerInvoices.filter(
-    inv => (Number(inv.total_amount) || 0) > (Number(inv.paid_amount) || 0)
+    inv => amountDue(inv) > 0
   )
 
   const now = new Date()
@@ -511,6 +512,10 @@ function RecordCustomerReceiptModal({
       return
     }
 
+    if (selectedInvoiceId && !unpaidInvoices.some(i => i.id === selectedInvoiceId && amountDue(i) >= Number(amount))) {
+      toast.error('Receipt exceeds the outstanding amount after credits.')
+      return
+    }
     setIsSubmitting(true)
     try {
       const payAmount = Number(amount)
@@ -541,7 +546,7 @@ function RecordCustomerReceiptModal({
         const inv = customerInvoices.find(i => i.id === selectedInvoiceId)
         if (inv) {
           const currentPaid = Number(inv.paid_amount) || 0
-          const total = Number(inv.total_amount) || 0
+          const total = netSale(inv)
           const newPaid = Math.min(total, currentPaid + payAmount)
 
           await (supabase.from('invoices') as any)
@@ -698,7 +703,7 @@ function RecordCustomerReceiptModal({
                 <option value="">General On-Account Receipt (No specific invoice)</option>
                 {unpaidInvoices.map(inv => {
                   const due =
-                    (Number(inv.total_amount) || 0) - (Number(inv.paid_amount) || 0)
+                    amountDue(inv)
                   return (
                     <option key={inv.id} value={inv.id}>
                       {inv.invoice_number} · Due: {formatCurrency(due)} (Total: {formatCurrency(inv.total_amount)})

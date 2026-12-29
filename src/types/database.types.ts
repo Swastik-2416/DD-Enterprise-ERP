@@ -201,6 +201,7 @@ export interface Invoice {
   cgst_amount: number
   sgst_amount: number
   total_amount: number
+  credited_amount?: number
   paid_amount: number
   status: DocumentStatus
   notes: string | null
@@ -300,9 +301,24 @@ export interface AuditLog {
 export interface Database {
   public: {
     Functions: {
+      claim_staff_invitation: { Args: Record<never, never>; Returns: boolean }
+      set_staff_active: { Args: { staff: string; enabled: boolean }; Returns: undefined }
+      post_sales_return: { Args: { request_id: string; source_line: string; quantity: number; reason_text: string }; Returns: number }
       save_sales_documents: { Args: { tenant: string; changes: unknown[] }; Returns: undefined }
     }
     Tables: {
+      staff_invitations: {
+        Row: { email: string; full_name: string; company_id: string; expires_at: string }
+        Insert: { email: string; full_name: string; company_id: string }
+        Update: never
+        Relationships: []
+      }
+      sales_returns: {
+        Row: { id: string; number: number; invoice_id: string; line_id: string; item_id: string; qty: number; amount: number; reason: string; created_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       sales_documents: {
         Row: {company_id: string; id: string; document: Json; revision: number; archived: boolean}
         Insert: never

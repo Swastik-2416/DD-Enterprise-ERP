@@ -29,8 +29,26 @@ export function ProfilePage() {
   // Profile fields state
   const [fullName, setFullName] = useState(user?.full_name || '')
   const [email, setEmail] = useState(user?.email || '')
-  const [phone, setPhone] = useState(user?.phone || '+91 98301 24567')
-  const [designation, setDesignation] = useState(user?.designation || (user?.role === 'manager' ? 'General Manager & Plant Head' : 'Senior Plant Accountant'))
+  const [phone, setPhone] = useState(user?.phone || '')
+  const [designation, setDesignation] = useState(user?.designation || '')
+  const [avatar, setAvatar] = useState(user?.avatar_url || '')
+  async function selectPhoto(file?: File) {
+    if (!file) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5_000_000) {
+      return toast.error('Choose a JPG, PNG or WebP photo under 5 MB.')
+    }
+    try {
+      const image = await createImageBitmap(file)
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 160
+      const edge = Math.min(image.width, image.height)
+      canvas.getContext('2d')!.drawImage(image, (image.width - edge) / 2, (image.height - edge) / 2, edge, edge, 0, 0, 160, 160)
+      image.close()
+      setAvatar(canvas.toDataURL('image/jpeg', 0.85))
+    } catch {
+      toast.error('Unable to read this photo.')
+    }
+  }
   const [savingProfile, setSavingProfile] = useState(false)
 
   // Password fields state
@@ -66,6 +84,7 @@ export function ProfilePage() {
     try {
       const res = await updateProfile({
         full_name: fullName.trim(),
+        avatar_url: avatar,
         email: email.trim(),
         phone: phone.trim(),
         designation: designation.trim(),
@@ -131,8 +150,8 @@ export function ProfilePage() {
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 relative z-10">
           {/* Avatar Ring */}
           <div className="relative group">
-            <div className="h-24 w-24 rounded-2xl bg-gradient-to-tr from-primary to-primary-hover flex items-center justify-center text-white text-3xl font-bold shadow-md ring-4 ring-primary/20">
-              {initials}
+            <div className="h-24 w-24 rounded-2xl bg-primary overflow-hidden flex items-center justify-center text-white text-3xl font-bold shadow-md ring-4 ring-primary/20">
+              {avatar ? <img src={avatar} alt="Profile preview" /> : initials}
             </div>
             <div className="absolute -bottom-1 -right-1 bg-emerald-500 ring-2 ring-white text-white p-1 rounded-full shadow-xs">
               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -202,6 +221,11 @@ export function ProfilePage() {
             </div>
 
             <form onSubmit={handleSaveProfile} className="mt-5 space-y-4">
+              <label className="block text-sm font-medium">Profile photo
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="erp-field mt-1"
+                  onChange={e => { void selectPhoto(e.target.files?.[0]); e.target.value = '' }} />
+              </label>
+              {avatar && <button type="button" className="doc-action" onClick={() => setAvatar('')}>Remove photo</button>}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-on-surface mb-1.5">
