@@ -26,3 +26,21 @@ type Operations = {
   }
 }
 export const operations = supabase as unknown as import('@supabase/supabase-js').SupabaseClient<Operations>
+
+// Check on click so a disabled provider never sends staff to a raw Auth error page.
+export async function signInWithGoogle() {
+  const settings = await fetch(new URL('/auth/v1/settings', supabaseUrl), {
+    headers: { apikey: supabaseAnonKey },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10000),
+  })
+  if (!settings.ok) throw new Error('Auth settings unavailable')
+  if (!(await settings.json()).external?.google) {
+    return 'Google sign-in is not enabled yet. Please use your email and password.'
+  }
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin + '/' },
+  })
+  if (error) throw error
+}

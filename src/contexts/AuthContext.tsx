@@ -101,6 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const accountId = session?.user.id
   const accountEmail = session?.user.email
+  const googleAccount = session?.user.app_metadata.provider === 'google'
   useEffect(() => {
     if (!accountId) return
     let active = true
@@ -113,7 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!active) return
         if (claim.data) {
           localStorage.setItem('erp-activity:' + accountId, String(Date.now()))
-          setSettingPassword(true)
+          if (!googleAccount) setSettingPassword(true)
         }
         result = await read()
       }
@@ -130,7 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     void load()
     return () => { active = false }
-  }, [accountId, accountEmail, cache])
+  }, [accountId, accountEmail, googleAccount, cache])
 
   const signOut = useCallback(async () => {
     setUser(null)

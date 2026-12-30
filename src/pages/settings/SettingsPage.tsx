@@ -17,7 +17,6 @@ import {
   Phone,
   Mail,
   Globe,
-  ShieldCheck,
   Briefcase,
   User
 } from 'lucide-react'
@@ -135,14 +134,6 @@ export function SettingsPage() {
             >
               <User className="h-3.5 w-3.5" />
               <span>My Profile</span>
-            </Link>
-            <Link
-              to="/settings/audit-logs"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-outline hover:text-on-surface bg-surface-container hover:bg-surface-container-high rounded-lg transition-colors border border-outline-variant"
-              title="Inspect System Audit Trail & Security Logs"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Audit Trail</span>
             </Link>
             <button
               type="button"

@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Package, ShoppingCart, Factory, ShoppingBag,
   CreditCard, Users, UserCheck, TrendingUp, Truck, BarChart3,
   ChevronRight, Building2, Settings, X, Clock,
-  ShieldCheck, RotateCcw, Search, PanelLeftClose, PanelLeftOpen,
+  RotateCcw, Search, PanelLeftClose, PanelLeftOpen,
   ArrowDownLeft, ArrowUpRight, FileText
 } from 'lucide-react'
 import { cn } from '@/lib/cn'
@@ -38,7 +38,6 @@ const NAV_SECTIONS: NavSection[] = [
         label: 'Manufacturing', icon: Factory, children: [
           { label: 'Production Orders', icon: Factory, path: '/manufacturing/production-orders' },
           { label: 'FG Inventory', icon: Package, path: '/manufacturing/fg-inventory' },
-          { label: 'Stock Transfers', icon: Truck, path: '/inventory/transfers' },
         ]
       },
       {
@@ -54,7 +53,6 @@ const NAV_SECTIONS: NavSection[] = [
         label: 'Procurement', icon: ShoppingCart, children: [
           { label: 'Purchase Orders', icon: ShoppingCart, path: '/procurement/purchase-orders' },
           { label: 'Purchase Invoices', icon: ShoppingCart, path: '/procurement/purchase-invoices' },
-          { label: 'Goods Receipts', icon: Package, path: '/procurement/goods-receipts' },
           { label: 'Purchase Returns', icon: RotateCcw, path: '/procurement/returns' },
         ]
       },
@@ -83,7 +81,6 @@ const NAV_SECTIONS: NavSection[] = [
         label: 'Stakeholders', icon: Users, children: [
           { label: 'Vendors', icon: Building2, path: '/stakeholders/vendors' },
           { label: 'Customers', icon: UserCheck, path: '/stakeholders/customers' },
-          { label: 'Labour Teams', icon: Users, path: '/stakeholders/labour' },
           { label: 'Transporters', icon: Truck, path: '/stakeholders/transporters' },
         ]
       },
@@ -114,13 +111,12 @@ const NAV_SECTIONS: NavSection[] = [
         ]
       },
       {
-        label: 'Reports & Audit', icon: BarChart3, children: [
+        label: 'Reports', icon: BarChart3, children: [
           { label: 'Sales Register', icon: BarChart3, path: '/reports/sales' },
           { label: 'Purchase Register', icon: BarChart3, path: '/reports/purchases' },
           { label: 'Stock Report', icon: BarChart3, path: '/reports/stock' },
           { label: 'Production Report', icon: BarChart3, path: '/reports/production' },
           { label: 'GST Summary', icon: BarChart3, path: '/reports/gst' },
-          { label: 'Audit Trail', icon: ShieldCheck, path: '/settings/audit-logs' },
         ]
       },
     ]

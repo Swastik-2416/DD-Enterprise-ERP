@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import { signInWithGoogle, supabase } from '@/lib/supabase'
 import { Navigate } from 'react-router-dom'
-import { Factory, Eye, EyeOff, AlertCircle } from 'lucide-react'
+import { Eye, EyeOff, AlertCircle } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 
 export function LoginPage() {
@@ -13,6 +13,21 @@ export function LoginPage() {
   const [showPwd, setShowPwd] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+
+  const [googleBusy, setGoogleBusy] = useState(false)
+
+  async function handleGoogle() {
+    setError('')
+    setGoogleBusy(true)
+    try {
+      const message = await signInWithGoogle()
+      if (message) setError(message)
+    } catch {
+      setError('Could not connect to Google sign-in. Try again or use email and password.')
+    } finally {
+      setGoogleBusy(false)
+    }
+  }
 
   if (user) return <Navigate to="/" replace />
 
@@ -29,91 +44,102 @@ export function LoginPage() {
     }
     const { error } = await signIn(email.trim(), password)
     setLoading(false)
-    if (error) { setError(error); return }
-
+    if (error) setError(error)
   }
 
+  const field = 'h-12 w-full rounded-lg border border-outline-variant bg-surface px-3.5 text-base text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none'
+
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="w-full max-w-md relative z-10">
-        {/* Card */}
-        <div className="bg-surface rounded-2xl p-8 shadow-ambient border border-outline-variant/30">
-          {/* Logo */}
-          <div className="text-center mb-8">
-            <div className="inline-flex h-16 w-16 rounded-2xl bg-primary items-center justify-center mb-4 shadow-ambient">
-              <Factory className="h-8 w-8 text-on-primary" />
-            </div>
-            <h1 className="text-2xl font-bold text-on-surface">DD Enterprise ERP</h1>
-            <p className="text-on-surface-variant text-sm mt-1">Paver Block Manufacturing System</p>
+    <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-6">
+      <section aria-labelledby="login-title" className="w-full max-w-[420px] rounded-2xl border border-outline-variant/70 bg-surface px-6 py-7 shadow-[0_8px_32px_rgba(46,39,22,0.05)] sm:px-10 sm:py-9">
+        <header className="mb-6 border-b border-outline-variant/70 pb-6 text-center">
+          <img src="/logo.png" alt="DD Paver" width="1024" height="688" className="mx-auto mb-3 h-auto w-32" />
+          <h1 id="login-title" className="text-xl font-bold tracking-[0.08em] text-primary sm:text-2xl">
+            DD ENTERPRISE
+          </h1>
+        </header>
+
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div>
+            <label htmlFor="login-email" className="mb-1.5 block text-sm font-semibold">Email</label>
+            <input
+              id="login-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={e => { setEmail(e.target.value); setSent(false) }}
+              className={field}
+            />
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          {reset ? (
+            <p role="status" className="text-sm text-on-surface-variant">
+              {sent ? 'If this account exists, check your email for the reset link.' : 'Enter your account email to receive a password reset link.'}
+            </p>
+          ) : (
             <div>
-              <label className="block text-sm font-medium text-on-surface-variant mb-1.5 label-font">Email</label>
-              <input
-                type="email" aria-label="Email" autoComplete="email"
-                required
-                value={email}
-                onChange={e => { setEmail(e.target.value); setSent(false) }}
-                placeholder="you@ddblocks.com"
-                className="w-full px-4 py-2.5 bg-surface border border-outline-variant rounded-lg text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all text-sm shadow-sm"
-              />
-            </div>
-
-            {reset ? (
-              <p role="status" className="text-sm text-on-surface-variant">
-                {sent ? 'If this account exists, check your email for the reset link.' : 'Enter your account email to receive a password reset link.'}
-              </p>
-            ) : (
-            <div>
-              <label className="block text-sm font-medium text-on-surface-variant mb-1.5 label-font">Password</label>
+              <label htmlFor="login-password" className="mb-1.5 block text-sm font-semibold">Password</label>
               <div className="relative">
                 <input
-                  aria-label="Password" autoComplete="current-password"
+                  id="login-password"
+                  autoComplete="current-password"
                   type={showPwd ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-4 py-2.5 pr-10 bg-surface border border-outline-variant rounded-lg text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all text-sm shadow-sm"
+                  className={field + ' pr-12'}
                 />
                 <button
                   type="button"
                   aria-label={showPwd ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPwd(!showPwd)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface-variant transition-colors"
+                  className="absolute inset-y-0 right-0 grid w-12 place-items-center text-outline hover:text-primary"
                 >
-                  {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showPwd ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
                 </button>
               </div>
             </div>
+          )}
 
-            )}
-            {error && (
-              <div className="flex items-center gap-2 bg-error-container border border-error/20 rounded-lg px-3 py-2">
-                <AlertCircle className="h-4 w-4 text-error shrink-0" />
-                <p className="text-sm text-on-error-container">{error}</p>
-              </div>
-            )}
+          {error && (
+            <div role="alert" className="flex items-center gap-2 rounded-lg bg-error-container px-3 py-2 text-sm text-on-error-container">
+              <AlertCircle className="size-4 shrink-0" />
+              {error}
+            </div>
+          )}
 
-            <button
-              type="submit"
-              disabled={loading || restoring || sent}
-              className="w-full py-2.5 px-4 bg-primary hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed text-on-primary font-semibold rounded-lg transition-all shadow-ambient mt-2 border-t border-white/20"
-            >
+          <div className="pt-1">
+            <button type="submit" disabled={loading || restoring || sent || googleBusy}
+              className="h-12 w-full rounded-lg bg-primary font-semibold text-on-primary transition-colors hover:bg-primary/90">
               {loading || restoring ? 'Please wait…' : reset ? 'Send reset link' : 'Sign In'}
             </button>
-            <button type="button" className="w-full text-sm text-primary font-medium py-2" disabled={loading}
-              onClick={() => { setReset(!reset); setSent(false); setError(''); setPassword('') }}>
+            {!reset && (
+              <>
+                <div className="my-4 flex items-center gap-3 text-xs text-on-surface-variant" aria-hidden="true">
+                  <span className="h-px flex-1 bg-outline-variant" />
+                  or
+                  <span className="h-px flex-1 bg-outline-variant" />
+                </div>
+                <button
+                  type="button"
+                  disabled={loading || restoring || googleBusy}
+                  onClick={handleGoogle}
+                  className="flex h-12 w-full items-center justify-center gap-3 rounded-lg border border-[#747775] bg-[#f2f2f2] px-3 text-sm font-medium text-[#1f1f1f] transition-colors hover:bg-[#e8e8e8]"
+                >
+                  <img src="/google-g.png" alt="" className="h-5 w-auto" />
+                  {googleBusy ? 'Connecting…' : 'Sign in with Google'}
+                </button>
+              </>
+            )}
+            <button type="button" disabled={loading || googleBusy}
+              className="mt-3 min-h-11 w-full text-sm font-medium text-primary underline-offset-4 hover:underline"
+              onClick={() => { setReset(!reset); setSent(false); setError(''); setPassword(''); setShowPwd(false) }}>
               {reset ? 'Back to sign in' : 'Forgot password?'}
             </button>
-          </form>
-        </div>
-
-        <p className="text-center text-xs text-outline mt-6">
-          DD Enterprise ERP
-        </p>
-      </div>
-    </div>
+          </div>
+        </form>
+      </section>
+    </main>
   )
 }
