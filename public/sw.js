@@ -38,8 +38,8 @@ self.addEventListener('fetch', event => {
   // Only handle GET requests
   if (event.request.method !== 'GET') return
 
-  // Skip chrome-extension, non-http schemes, and api mutations
-  if (!event.request.url.startsWith('http')) return
+  // Leave Supabase auth, database requests and third-party fonts to the browser.
+  if (new URL(event.request.url).origin !== self.location.origin) return
 
   event.respondWith(
     fetch(event.request)

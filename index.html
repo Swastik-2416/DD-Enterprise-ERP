@@ -13,10 +13,27 @@
     <link rel="apple-touch-icon" href="/logo.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Manrope:wght@600;700&family=Work+Sans:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Manrope:wght@600;700&family=Work+Sans:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main style="background:#eee9df;color:#111c2c;min-height:100vh;display:grid;place-content:center;text-align:center;font:16px system-ui">
+        <strong>DD Enterprise ERP</strong>
+        <p role="status" id="startup-status">Opening ERP…</p>
+        <button hidden id="startup-retry" onclick="location.reload()" style="padding:12px;background:#00356a;color:white;border:0;border-radius:8px">Retry</button>
+        <noscript>Enable JavaScript to open the ERP.</noscript>
+      </main>
+      <script>
+        function showRetry() {
+          const retry = document.getElementById('startup-retry')
+          if (!retry) return
+          document.getElementById('startup-status').textContent = 'Still waiting for the app. Check your connection or retry.'
+          retry.hidden = false
+        }
+        setTimeout(showRetry, 12000)
+        window.addEventListener('error', showRetry, true)
+      </script>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

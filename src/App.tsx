@@ -1,11 +1,11 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
-import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
+import { CompanyProvider } from '@/contexts/CompanyContext'
+import { NotificationProvider } from '@/contexts/NotificationContext'
 
 // Pages
 import { StaffPage } from '@/pages/settings/StaffPage'
 import { SalesReturnsPage } from '@/pages/sales/SalesReturnsPage'
-import { LoginPage } from '@/pages/auth/LoginPage'
 import { DashboardPage } from '@/pages/dashboard/DashboardPage'
 import { ItemsPage } from '@/pages/master/ItemsPage'
 import { BomPage } from '@/pages/master/BomPage'
@@ -48,12 +48,9 @@ import { PlaceholderPage } from '@/pages/common/PlaceholderPage'
 
 export default function App() {
   return (
-    <Routes>
-      {/* Public Routes */}
-      <Route path="/login" element={<LoginPage />} />
-
-      {/* Protected Routes */}
-      <Route element={<ProtectedRoute />}>
+    <CompanyProvider>
+      <NotificationProvider>
+        <Routes>
         <Route element={<AppShell />}>
           <Route index element={<DashboardPage />} />
 
@@ -145,10 +142,9 @@ export default function App() {
           <Route path="settings/audit-logs" element={<AuditLogPage />} />
           <Route path="audit-logs" element={<AuditLogPage />} />
         </Route>
-      </Route>
-
-      {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </NotificationProvider>
+    </CompanyProvider>
   )
 }
