@@ -8,7 +8,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Factory, Plus, Search, CheckCircle2, Play, AlertCircle,
   X, Loader2, Calendar, Settings, Layers, ArrowRight,
-  TrendingUp, Sparkles, AlertTriangle
+  TrendingUp, Sparkles, AlertTriangle, ClipboardPen, Pencil, Trash2, FileDown
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
@@ -345,26 +345,28 @@ export function ProductionOrdersPage() {
                         <StatusBadge status={order.status} />
                       </td>
                       <td data-label="" className="py-3 px-4 text-center">
-                        <div className="flex flex-wrap justify-center gap-1.5 min-w-40">
+                        <div className="flex flex-wrap items-center justify-center gap-1 min-w-40">
                           {order.status==='approved' && isManager &&
                             <button className="doc-action" disabled={busy || loadingCatalog || catalogError}
                               onClick={() => setActiveOrder(order)}>Log Output</button>}
-                          {order.status==='posted' && <>
-                            <BatchMaterials order={order} />
-                            <button className="doc-action" disabled={busy} onClick={() => openPosted(order,'pdf')}>Download PDF</button>
-                            {isManager && <button className="doc-action" disabled={busy || loadingCatalog || catalogError}
-                              onClick={() => openPosted(order,'edit')}>Edit output</button>}
-                          </>}
-                          {isManager && order.status!=='cancelled' && <>
-                            <button className="doc-action" disabled={busy || loadingCatalog}
-                              onClick={() => {setEditing(order);setShowModal(true)}}>Edit order</button>
-                            <button className="doc-action text-error" disabled={busy} onClick={() => {
-                              const reversal = order.status==='posted' ? ' This restores used materials and removes the finished pieces from stock.' : ''
-                              if (confirm(`Delete ${order.order_number}?${reversal} The order will remain under Cancelled.`)) {
-                                logOutputMutation.mutate({order})
-                              }
-                            }}>Delete</button>
-                          </>}
+                          {order.status==='posted' && <BatchMaterials order={order} />}
+                          <div className="flex items-center gap-1">
+                            {order.status==='posted' && <>
+                              <button className={`${actionIcon} text-primary`} title="Download PDF" aria-label="Download PDF" disabled={busy} onClick={() => openPosted(order,'pdf')}><FileDown size={17} aria-hidden="true" /></button>
+                              {isManager && <button className={`${actionIcon} text-primary`} title="Edit output" aria-label="Edit output" disabled={busy || loadingCatalog || catalogError}
+                                onClick={() => openPosted(order,'edit')}><ClipboardPen size={17} aria-hidden="true" /></button>}
+                            </>}
+                            {isManager && order.status!=='cancelled' && <>
+                              <button className={`${actionIcon} text-primary`} title="Edit order" aria-label="Edit order" disabled={busy || loadingCatalog}
+                                onClick={() => {setEditing(order);setShowModal(true)}}><Pencil size={17} aria-hidden="true" /></button>
+                              <button className={`${actionIcon} text-error`} title="Delete" aria-label="Delete" disabled={busy} onClick={() => {
+                                const reversal = order.status==='posted' ? ' This restores used materials and removes the finished pieces from stock.' : ''
+                                if (confirm(`Delete ${order.order_number}?${reversal} The order will remain under Cancelled.`)) {
+                                  logOutputMutation.mutate({order})
+                                }
+                              }}><Trash2 size={17} aria-hidden="true" /></button>
+                            </>}
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -428,6 +430,8 @@ function usageQuery(order:ProductionOrderWithBOM) {
     },
   }
 }
+
+const actionIcon = 'inline-flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-primary'
 
 function BatchMaterials({order}: {order: ProductionOrderWithBOM}) {
   const [open,setOpen] = useState(false)
