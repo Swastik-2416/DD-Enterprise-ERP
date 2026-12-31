@@ -26,6 +26,8 @@ export type FactoryDepartment =
   | 'Plant Maintenance & Welding'
   | 'Factory Security & Gate'
 
+export type ByThickness = Partial<Record<60 | 80 | 100, number>>
+
 export interface Worker {
   id: string
   worker_code: string
@@ -38,6 +40,7 @@ export interface Worker {
   labour_type: LabourType
   daily_wage_rate: number
   hourly_ot_rate: number
+  piece_rates?: ByThickness
   craftsmen_thickness_rate?: CraftsmenThicknessRates
   aadhaar_last4?: string
   is_active: boolean
@@ -57,6 +60,8 @@ export interface DailyAttendanceRecord {
   skill_level?: WorkerSkill
   status: AttendanceStatus
   ot_hours: number
+  pieces?: ByThickness
+  piece_rates?: ByThickness
   daily_wage: number
   ot_amount: number
   total_earned: number

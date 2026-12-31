@@ -12,9 +12,18 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatCurrency, formatDate } from '@/lib/formatters'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
-import type { Payment, Supplier } from '@/types/database.types'
+import { amountDue } from '@/lib/receivables'
+import { format } from 'date-fns/format'
+import type { Payment, PurchaseInvoice, Supplier } from '@/types/database.types'
+
+type Bill = Pick<PurchaseInvoice, 'id' | 'invoice_number' | 'supplier_invoice_number' | 'date' | 'total_amount' | 'paid_amount'>
+
+function billLabel(bill?: Pick<Bill, 'invoice_number' | 'supplier_invoice_number'> | null) {
+  return bill ? [bill.invoice_number, bill.supplier_invoice_number].filter(Boolean).join(' · ') : 'On account'
+}
 
 interface PaymentWithParties extends Payment {
+  bill?: Pick<Bill, 'invoice_number' | 'supplier_invoice_number'> | null
   supplier?: Supplier
 }
 
@@ -28,7 +37,8 @@ function useVendorPayments(companyId: string) {
         .from('payments')
         .select(`
           *,
-          supplier:suppliers(id, name, gstin, phone, city)
+          supplier:suppliers(id, name, gstin, phone, city),
+          bill:purchase_invoices(invoice_number, supplier_invoice_number)
         `)
         .eq('company_id', companyId)
         .eq('type', 'outward')
@@ -73,7 +83,7 @@ export function VendorPaymentsPage() {
   const [selectedPayment, setSelectedPayment] = useState<PaymentWithParties | null>(null)
   const [showModal, setShowModal] = useState(false)
 
-  const { data: payments = [], isLoading } = useVendorPayments(companyId)
+  const { data: payments = [], isLoading, isError, refetch } = useVendorPayments(companyId)
   const { data: suppliers = [] } = useSuppliers(companyId)
 
   // Filtered vendor payments
@@ -83,6 +93,7 @@ export function VendorPaymentsPage() {
     const matchSearch =
       p.payment_number.toLowerCase().includes(q) ||
       (p.reference?.toLowerCase() ?? '').includes(q) ||
+      billLabel(p.bill).toLowerCase().includes(q) ||
       suppName.toLowerCase().includes(q) ||
       (p.supplier?.city?.toLowerCase() ?? '').includes(q)
 
@@ -107,6 +118,12 @@ export function VendorPaymentsPage() {
     .filter(p => p.status === 'posted' && ['cash', 'cheque'].some(m => p.mode.toLowerCase().includes(m)))
     .reduce((s, p) => s + (Number(p.amount) || 0), 0)
 
+  const refreshPayments = () => {
+    for (const key of ['payments', 'vendor_open_bills', 'purchase_invoices', 'aging_purchase_invoices', 'supplier_payments', 'supplier_bills']) {
+      queryClient.invalidateQueries({ queryKey: [key] })
+    }
+  }
+
   // Cancel Voucher Mutation
   const cancelVoucherMutation = useMutation({
     mutationFn: async (p: PaymentWithParties) => {
@@ -116,7 +133,7 @@ export function VendorPaymentsPage() {
       if (error) throw error
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['payments'] })
+      refreshPayments()
       setSelectedPayment(null)
       toast.success('Vendor payment voucher cancelled')
     },
@@ -132,7 +149,7 @@ export function VendorPaymentsPage() {
         subtitle="Manage disbursements to raw material suppliers, vendor settlements & banking transactions"
         icon={ArrowUpRight}
         action={
-          isManager
+          isManager && !isLoading && !isError
             ? {
                 label: 'Record Vendor Payment',
                 icon: Plus,
@@ -192,7 +209,7 @@ export function VendorPaymentsPage() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-outline" />
             <input
               type="text"
-              placeholder="Search voucher#, vendor, UTR..."
+              placeholder="Voucher, vendor, invoice or UTR"
               value={search}
               onChange={e => setSearch(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 bg-surface border border-outline-variant rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary"
@@ -233,6 +250,10 @@ export function VendorPaymentsPage() {
           <div className="flex items-center justify-center py-20">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
+        ) : isError ? (
+          <p role="alert" className="p-5 text-sm">
+            Vendor payments could not be loaded. <button onClick={() => refetch()} className="text-primary underline">Retry</button>
+          </p>
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={ArrowUpRight}
@@ -268,6 +289,7 @@ export function VendorPaymentsPage() {
                     <tr key={p.id} className="hover:bg-background/50 transition-colors">
                       <td className="py-3 px-4 font-mono font-medium text-on-surface">
                         {p.payment_number}
+                        <div className="text-xs font-sans text-on-surface-variant">{billLabel(p.bill)}</div>
                       </td>
                       <td className="py-3 px-4 text-on-surface-variant whitespace-nowrap">
                         {formatDate(p.date)}
@@ -351,6 +373,10 @@ export function VendorPaymentsPage() {
                     {selectedPayment.supplier?.name}
                   </span>
                 </div>
+                <div className="flex justify-between gap-3">
+                  <span className="text-on-surface-variant">Against invoice</span>
+                  <span className="text-right font-medium break-all">{billLabel(selectedPayment.bill)}</span>
+                </div>
                 {selectedPayment.supplier?.city && (
                   <div className="flex justify-between text-xs text-outline">
                     <span>Location:</span>
@@ -427,7 +453,7 @@ export function VendorPaymentsPage() {
           onClose={() => setShowModal(false)}
           onSuccess={() => {
             setShowModal(false)
-            queryClient.invalidateQueries({ queryKey: ['payments'] })
+            refreshPayments()
           }}
         />
       )}
@@ -454,11 +480,36 @@ function RecordVendorPaymentModal({
   onClose,
   onSuccess,
 }: RecordVendorPaymentModalProps) {
-  const [supplierId, setSupplierId] = useState(suppliers[0]?.id || '')
+  const [vendor, setVendor] = useState('')
+  const supplierId = vendor || suppliers[0]?.id || ''
+  const [invoiceId, setInvoiceId] = useState('')
+  const bills = useQuery({
+    queryKey: ['vendor_open_bills', companyId, supplierId],
+    enabled: !!companyId && !!supplierId,
+    staleTime: 0,
+    queryFn: async () => {
+      const rows: Bill[] = []
+      for (;;) {
+        const { data, error } = await supabase.from('purchase_invoices')
+          .select('id, invoice_number, supplier_invoice_number, date, total_amount, paid_amount')
+          .eq('company_id', companyId)
+          .eq('supplier_id', supplierId)
+          .eq('status', 'posted')
+          .order('date').order('id')
+          .range(rows.length, rows.length + 499)
+        if (error) throw error
+        rows.push(...data as Bill[])
+        if (data.length < 500) return rows.filter(b => amountDue(b) > 0)
+      }
+    },
+  })
+  const openBills = bills.data ?? []
+  const bill = openBills.find(b => b.id === invoiceId)
+  const due = bill ? amountDue(bill) : 0
   const [amount, setAmount] = useState<number | ''>('')
   const [mode, setMode] = useState('bank_transfer')
   const [reference, setReference] = useState('')
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0])
+  const [date, setDate] = useState(() => format(new Date(), 'yyyy-MM-dd'))
   const [notes, setNotes] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -480,6 +531,10 @@ function RecordVendorPaymentModal({
       return
     }
 
+    if (invoiceId !== 'advance' && (!bill || amount > due || bills.isError)) {
+      toast.error('Choose an outstanding bill and enter an amount within its balance.')
+      return
+    }
     setIsSubmitting(true)
     try {
       const payAmount = Number(amount)
@@ -495,14 +550,18 @@ function RecordVendorPaymentModal({
         mode: mode,
         reference: reference.trim() || null,
         amount: payAmount,
-        allocated_amount: 0,
-        unallocated_amount: payAmount,
+        purchase_invoice_id: bill?.id ?? null,
+        allocated_amount: bill ? payAmount : 0,
+        unallocated_amount: bill ? 0 : payAmount,
         status: 'posted',
         notes: notes.trim() || null,
         created_by: userId,
       })
 
-      if (payErr) throw payErr
+      if (payErr) {
+        if (bill) void bills.refetch()
+        throw payErr
+      }
 
       toast.success('Vendor payment voucher recorded & posted successfully!')
       onSuccess()
@@ -515,7 +574,7 @@ function RecordVendorPaymentModal({
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto animate-in fade-in">
-      <div className="bg-surface rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-outline-variant my-8">
+      <div className="bg-surface rounded-2xl shadow-2xl max-w-lg w-full max-h-[92dvh] overflow-y-auto p-4 sm:p-6 border border-outline-variant">
         <div className="flex items-center justify-between pb-3 border-b border-outline-variant mb-4">
           <div>
             <h3 className="text-lg font-bold text-on-surface flex items-center gap-2">
@@ -571,7 +630,12 @@ function RecordVendorPaymentModal({
             </label>
             <select
               value={supplierId}
-              onChange={e => setSupplierId(e.target.value)}
+              aria-label="Vendor"
+              onChange={e => {
+                setVendor(e.target.value)
+                setInvoiceId('')
+                setAmount('')
+              }}
               required
               className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary"
             >
@@ -583,6 +647,39 @@ function RecordVendorPaymentModal({
             </select>
           </div>
 
+          <div>
+            <label htmlFor="vendor-invoice" className="block text-xs font-semibold text-on-surface-variant mb-1">
+              Against invoice <span className="text-red-500">*</span>
+            </label>
+            <select id="vendor-invoice" required value={invoiceId} disabled={!supplierId}
+              onChange={e => {
+                const id = e.target.value
+                const selected = openBills.find(b => b.id === id)
+                setInvoiceId(id)
+                setAmount(selected ? amountDue(selected) : '')
+              }}
+              className="w-full min-w-0 px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20">
+              <option disabled value="">Select a bill or advance</option>
+              {openBills.map(b => (
+                <option key={b.id} value={b.id}>{billLabel(b)}</option>
+              ))}
+              <option value="advance">Advance / on account</option>
+            </select>
+            <div role="status" className="text-xs text-on-surface-variant mt-1.5">
+              {bills.isError ? <>Could not load bills. <button type="button" className="underline" onClick={() => bills.refetch()}>Retry</button></>
+                : bills.isLoading ? 'Loading bills…'
+                : bill ? (
+                  <div className="flex flex-wrap justify-between gap-1">
+                    <span>{formatDate(bill.date)}</span>
+                    <span>Due {formatCurrency(due)}</span>
+                    {Number(amount) > due ? <span className="text-red-700">Amount exceeds balance</span>
+                      : <span>Remaining {formatCurrency(due - Number(amount))}</span>}
+                  </div>
+                ) : invoiceId && invoiceId !== 'advance' ? 'This bill is no longer open. Choose another bill.'
+                : supplierId && !openBills.length ? 'No outstanding posted bills for this vendor.' : null}
+            </div>
+          </div>
+
           {/* Amount & Mode */}
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -592,7 +689,9 @@ function RecordVendorPaymentModal({
               <input
                 type="number"
                 step="0.01"
-                min="1"
+                aria-label="Amount paid"
+                min="0.01"
+                max={bill ? due : undefined}
                 required
                 placeholder="50000"
                 value={amount}
@@ -634,11 +733,11 @@ function RecordVendorPaymentModal({
 
           <div>
             <label className="block text-xs font-semibold text-on-surface-variant mb-1">
-              Notes / Purchase Bill Reference
+              Notes
             </label>
             <input
               type="text"
-              placeholder="e.g. Against Cement consignment PO-2425-012 / Advance"
+              placeholder="Optional payment details"
               value={notes}
               onChange={e => setNotes(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary"
@@ -656,8 +755,8 @@ function RecordVendorPaymentModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="px-5 py-2 text-sm text-white bg-rose-600 rounded-lg hover:bg-rose-700 font-semibold shadow-xs flex items-center gap-2 transition-colors"
+              disabled={isSubmitting || (invoiceId !== 'advance' && (!bill || bills.isError || Number(amount) > due))}
+              className="disabled:opacity-50 px-5 py-2 text-sm text-white bg-rose-600 rounded-lg hover:bg-rose-700 font-semibold shadow-xs flex items-center gap-2 transition-colors"
             >
               {isSubmitting ? (
                 <>

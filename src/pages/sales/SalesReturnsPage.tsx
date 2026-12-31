@@ -1,3 +1,4 @@
+import { ChallanReturns } from './ChallanReturns'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { RotateCcw } from 'lucide-react'
@@ -69,7 +70,8 @@ export function SalesReturnsPage() {
   return (
     <div className="space-y-5 max-w-5xl mx-auto">
       <PageHeader title="Sales Returns" icon={RotateCcw}
-        subtitle="Credit returned goods against a posted invoice and restore factory stock." />
+        subtitle="Record returns before billing or issue a credit note after posting." />
+      {isManager && <ChallanReturns bills={invoices.data || []} ready={invoices.isSuccess} />}
       {problem && <p role="alert" className="text-red-800">Could not refresh return records. <button className="doc-action" onClick={() => cache.invalidateQueries()}>Retry</button></p>}
       {isManager && (
         <form onSubmit={post} className="p-4 sm:p-5 bg-surface border border-outline-variant rounded-xl text-sm">

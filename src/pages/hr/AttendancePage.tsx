@@ -4,18 +4,23 @@ import {
   CheckCircle2, Clock, Users,
   Printer, Edit3, Download,
   X, IndianRupee,
-  UserX, Factory, Award, Camera,
+  UserX, Factory, Camera,
   MapPin, Phone, CreditCard, Eye,
   FileText, ExternalLink, Image as ImageIcon
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { toInputDate } from '@/lib/formatters'
+import { sizes, validRate, pieceCount, updateWages } from '@/lib/wages'
+import { downloadCsv } from '@/lib/reports'
+import { formatCurrency } from '@/lib/formatters'
+import { format } from 'date-fns/format'
 import { useAuth } from '@/contexts/AuthContext'
+import { LabourRegister } from '@/components/hr/LabourRegister'
 import { DailyMusterPrintModal } from '@/components/hr/DailyMusterPrintModal'
 import {
   type Worker,
+  type ByThickness,
   type DailyAttendanceRecord,
   type WorkerSkill,
   type LabourType,
@@ -69,7 +74,11 @@ function loadStoredWorkers(): Worker[] {
 function saveStoredWorkers(workers: Worker[]) {
   try {
     localStorage.setItem(LS_WORKERS_KEY, JSON.stringify(workers))
-  } catch {}
+    return true
+  } catch {
+    toast.error('Worker and rates were not saved. Check available browser storage.')
+    return false
+  }
 }
 
 function loadStoredAttendance(): DailyAttendanceRecord[] {
@@ -85,7 +94,9 @@ function loadStoredAttendance(): DailyAttendanceRecord[] {
 function saveStoredAttendance(records: DailyAttendanceRecord[]) {
   try {
     localStorage.setItem(LS_ATTENDANCE_KEY, JSON.stringify(records))
-  } catch {}
+  } catch {
+    throw new Error('Attendance was not saved. Check available browser storage.')
+  }
 }
 
 export function AttendancePage() {
@@ -93,7 +104,7 @@ export function AttendancePage() {
   const [workers, setWorkers] = useState<Worker[]>(loadStoredWorkers)
   const [allAttendance, setAllAttendance] = useState<DailyAttendanceRecord[]>(loadStoredAttendance)
 
-  const [selectedDate, setSelectedDate] = useState<string>(toInputDate(new Date()))
+  const [selectedDate, setSelectedDate] = useState(() => format(new Date(), 'yyyy-MM-dd'))
   const [selectedShift, setSelectedShift] = useState<DailyAttendanceRecord['shift']>('General Shift (9 AM - 6 PM)')
   const [labourTypeFilter, setLabourTypeFilter] = useState<string>('all')
   const [skillFilter, setSkillFilter] = useState<string>('all')
@@ -128,10 +139,7 @@ export function AttendancePage() {
   const [workerWage, setWorkerWage] = useState<number>(700)
   const [workerOtRate, setWorkerOtRate] = useState<number>(90)
 
-  // Craftsmen Thickness Rates (Same rate per thickness)
-  const [craftsmenRate60, setCraftsmenRate60] = useState<number>(3.5)
-  const [craftsmenRate80, setCraftsmenRate80] = useState<number>(4.5)
-  const [craftsmenRate100, setCraftsmenRate100] = useState<number>(5.5)
+  const [pieceRates, setPieceRates] = useState<ByThickness>({})
 
   // 1. Get or Initialize Attendance Records for Selected Date and Shift
   const currentRecords = useMemo(() => {
@@ -151,7 +159,8 @@ export function AttendancePage() {
       }
 
       // Default to present
-      const baseWage = w.daily_wage_rate
+      const piecework = w.labour_type === 'craftsmen'
+      const baseWage = piecework ? 0 : w.daily_wage_rate
       return {
         id: `att-${selectedDate}-${w.id}-${selectedShift.slice(0, 3)}`,
         date: selectedDate,
@@ -162,6 +171,7 @@ export function AttendancePage() {
         skill_level: w.skill_level,
         status: 'present',
         ot_hours: 0,
+        pieces: piecework ? {} : undefined,
         daily_wage: baseWage,
         ot_amount: 0,
         total_earned: baseWage,
@@ -172,77 +182,24 @@ export function AttendancePage() {
     return result
   }, [allAttendance, workers, selectedDate, selectedShift])
 
-  // Update a single worker's attendance in the muster
-  const handleUpdateRecord = (workerId: string, updates: Partial<DailyAttendanceRecord>) => {
-    const updatedSlot = currentRecords.map(rec => {
-      if (rec.worker_id !== workerId) return rec
-
-      const newStatus = updates.status !== undefined ? updates.status : rec.status
-      const newOtHours = updates.ot_hours !== undefined ? updates.ot_hours : rec.ot_hours
-      const worker = workers.find(w => w.id === workerId)
-      const baseDailyRate = worker ? worker.daily_wage_rate : rec.daily_wage
-      const hourlyOtRate = worker ? worker.hourly_ot_rate : 100
-
-      let earnedDaily = 0
-      if (newStatus === 'present') earnedDaily = baseDailyRate
-      else if (newStatus === 'half_day') earnedDaily = Math.round(baseDailyRate / 2)
-      else earnedDaily = 0
-
-      const otAmount = Math.round(newOtHours * hourlyOtRate)
-      const totalEarned = earnedDaily + otAmount
-
-      return {
-        ...rec,
-        ...updates,
-        status: newStatus,
-        ot_hours: newOtHours,
-        daily_wage: baseDailyRate,
-        ot_amount: otAmount,
-        total_earned: totalEarned
-      }
-    })
-
-    // Merge into allAttendance
-    const otherRecords = allAttendance.filter(
-      a => !(a.date === selectedDate && a.shift === selectedShift)
-    )
-    const newAll = [...otherRecords, ...updatedSlot]
-    setAllAttendance(newAll)
-    saveStoredAttendance(newAll)
+  const handleUpdateRecord = (workerId: string | null, updates: Partial<DailyAttendanceRecord>) => {
+    try {
+      const changed = currentRecords
+        .filter(rec => workerId === null || rec.worker_id === workerId)
+        .map(rec => updateWages(rec, workers.find(w => w.id === rec.worker_id)!, updates))
+      const ids = new Set(changed.map(r => r.worker_id))
+      const remaining = allAttendance.filter(r =>
+        r.date !== selectedDate || r.shift !== selectedShift || !ids.has(r.worker_id))
+      const next = [...remaining, ...changed]
+      saveStoredAttendance(next)
+      setAllAttendance(next)
+      if (!workerId) toast.success('Attendance updated')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save attendance.')
+    }
   }
 
-  // Quick Action: Mark All Present
-  const handleMarkAll = (status: AttendanceStatus) => {
-    const updatedSlot = currentRecords.map(rec => {
-      const worker = workers.find(w => w.id === rec.worker_id)
-      const baseDailyRate = worker ? worker.daily_wage_rate : rec.daily_wage
-      const hourlyOtRate = worker ? worker.hourly_ot_rate : 100
-
-      let earnedDaily = 0
-      if (status === 'present') earnedDaily = baseDailyRate
-      else if (status === 'half_day') earnedDaily = Math.round(baseDailyRate / 2)
-      else earnedDaily = 0
-
-      const otAmount = Math.round(rec.ot_hours * hourlyOtRate)
-      const totalEarned = earnedDaily + otAmount
-
-      return {
-        ...rec,
-        status,
-        daily_wage: baseDailyRate,
-        ot_amount: otAmount,
-        total_earned: totalEarned
-      }
-    })
-
-    const otherRecords = allAttendance.filter(
-      a => !(a.date === selectedDate && a.shift === selectedShift)
-    )
-    const newAll = [...otherRecords, ...updatedSlot]
-    setAllAttendance(newAll)
-    saveStoredAttendance(newAll)
-    toast.success(`Marked all active workers as ${status.replace('_', ' ')}`)
-  }
+  const handleMarkAll = (status: AttendanceStatus) => handleUpdateRecord(null, { status })
 
   // Photo Upload Handler (base64)
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -273,9 +230,7 @@ export function AttendancePage() {
     setWorkerGovtPhoto('')
     setWorkerWage(700)
     setWorkerOtRate(90)
-    setCraftsmenRate60(3.5)
-    setCraftsmenRate80(4.5)
-    setCraftsmenRate100(5.5)
+    setPieceRates({})
     setIsWorkerModalOpen(true)
   }
 
@@ -297,9 +252,7 @@ export function AttendancePage() {
     setWorkerGovtPhoto(w.govt_id?.scanned_id_photo || '')
     setWorkerWage(w.daily_wage_rate)
     setWorkerOtRate(w.hourly_ot_rate)
-    setCraftsmenRate60(w.craftsmen_thickness_rate?.rate_60mm || 3.5)
-    setCraftsmenRate80(w.craftsmen_thickness_rate?.rate_80mm || 4.5)
-    setCraftsmenRate100(w.craftsmen_thickness_rate?.rate_100mm || 5.5)
+    setPieceRates(w.piece_rates || {})
     setIsWorkerModalOpen(true)
   }
 
@@ -308,20 +261,16 @@ export function AttendancePage() {
       toast.error('Worker full name is required')
       return
     }
-    if (workerWage <= 0) {
+    const piecework = workerLabourType === 'craftsmen'
+    if (piecework && (!sizes.some(size => validRate(pieceRates[size])) ||
+        sizes.some(size => pieceRates[size] != null && !validRate(pieceRates[size])))) {
+      toast.error('Enter at least one positive piece rate with up to two decimal places.')
+      return
+    }
+    if (!piecework && workerWage <= 0) {
       toast.error('Daily wage rate must be greater than 0')
       return
     }
-
-    const craftsmenThicknessRate =
-      workerLabourType === 'craftsmen'
-        ? {
-            rate_60mm: Number(craftsmenRate60) || 3.5,
-            rate_80mm: Number(craftsmenRate80) || 4.5,
-            rate_100mm: Number(craftsmenRate100) || 5.5,
-            uniform_rate: Number(craftsmenRate60) || 3.5
-          }
-        : undefined
 
     const govtIdData =
       workerGovtIdNumber.trim() || workerGovtPhoto
@@ -340,15 +289,15 @@ export function AttendancePage() {
         phone: workerPhone.trim() || undefined,
         labour_type: workerLabourType,
         skill_level: workerSkill,
-        daily_wage_rate: Number(workerWage) || 0,
-        hourly_ot_rate: Number(workerOtRate) || 0,
-        craftsmen_thickness_rate: craftsmenThicknessRate,
+        daily_wage_rate: piecework ? 0 : workerWage,
+        hourly_ot_rate: piecework ? 0 : workerOtRate,
+        piece_rates: piecework ? pieceRates : undefined,
         govt_id: govtIdData,
         aadhaar_last4: workerGovtIdNumber.trim().slice(-4) || undefined
       }
       const newWorkers = workers.map(w => (w.id === editingWorker.id ? updated : w))
+      if (!saveStoredWorkers(newWorkers)) return
       setWorkers(newWorkers)
-      saveStoredWorkers(newWorkers)
       toast.success(`Worker ${updated.name} profile updated`)
     } else {
       const seq = workers.length + 1
@@ -361,17 +310,17 @@ export function AttendancePage() {
         phone: workerPhone.trim() || undefined,
         labour_type: workerLabourType,
         skill_level: workerSkill,
-        daily_wage_rate: Number(workerWage) || 0,
-        hourly_ot_rate: Number(workerOtRate) || 0,
-        craftsmen_thickness_rate: craftsmenThicknessRate,
+        daily_wage_rate: piecework ? 0 : workerWage,
+        hourly_ot_rate: piecework ? 0 : workerOtRate,
+        piece_rates: piecework ? pieceRates : undefined,
         govt_id: govtIdData,
         aadhaar_last4: workerGovtIdNumber.trim().slice(-4) || undefined,
         is_active: true,
-        joined_date: toInputDate(new Date())
+        joined_date: format(new Date(), 'yyyy-MM-dd')
       }
       const newWorkers = [...workers, newWorker]
+      if (!saveStoredWorkers(newWorkers)) return
       setWorkers(newWorkers)
-      saveStoredWorkers(newWorkers)
       toast.success(`Worker ${newWorker.name} registered`)
     }
 
@@ -450,49 +399,22 @@ export function AttendancePage() {
 
   // CSV Export
   const handleExportCSV = () => {
-    const headers = [
-      'Date',
-      'Shift',
-      'Worker Name',
-      'Labour Type',
-      'Skill Level',
-      'Mobile Phone',
-      'Govt ID',
-      'Attendance Status',
-      'Base Daily Wage',
-      'OT Hours',
-      'OT Amount',
-      'Total Earned Today',
-      'Notes'
-    ]
-
-    const rows = filteredMuster.map(r => {
-      const w = workers.find(x => x.id === r.worker_id)
-      return [
-        r.date,
-        `"${r.shift}"`,
-        `"${r.worker_name}"`,
-        `"${w?.labour_type ? LABOUR_TYPE_LABELS[w.labour_type] : 'General'}"`,
-        `"${w?.skill_level ? SKILL_LEVEL_LABELS[w.skill_level] || w.skill_level : 'Semi-Skilled'}"`,
-        `"${w?.phone || ''}"`,
-        `"${w?.govt_id ? `${w.govt_id.id_type} - ${w.govt_id.id_number}` : ''}"`,
-        r.status.toUpperCase(),
-        r.daily_wage,
-        r.ot_hours,
-        r.ot_amount,
-        r.total_earned,
-        `"${(r.notes || '').replace(/"/g, '""')}"`
-      ]
-    })
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `labour_muster_${selectedDate}_${selectedShift.slice(0, 7)}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    downloadCsv(`labour_muster_${selectedDate}_${selectedShift.slice(0, 7)}.csv`, [
+      ['Date', 'Shift', 'Worker Name', 'Labour Type', 'Skill Level', 'Mobile Phone', 'Govt ID',
+        'Attendance Status', 'Pay basis', 'Base Daily Wage',
+        ...sizes.flatMap(size => [`${size} mm pieces`, `${size} mm INR/piece`]),
+        'OT Hours', 'OT Amount', 'Total Earned Today', 'Notes'],
+      ...filteredMuster.map(r => {
+        const w = workers.find(x => x.id === r.worker_id)!
+        return [r.date, r.shift, r.worker_name, LABOUR_TYPE_LABELS[r.labour_type || w.labour_type],
+          SKILL_LEVEL_LABELS[r.skill_level || w.skill_level], w.phone,
+          w.govt_id ? `${w.govt_id.id_type} - ${w.govt_id.id_number}` : '',
+          r.status.toUpperCase(), r.pieces ? 'Piece' : 'Daily', r.pieces ? '' : r.daily_wage,
+          ...sizes.flatMap(size => [r.pieces ? (r.status === 'absent' ? 0 : r.pieces[size] || 0) : '',
+            r.pieces ? r.piece_rates?.[size] ?? w.piece_rates?.[size] : '']),
+          r.ot_hours, r.ot_amount, r.total_earned, r.notes]
+      }),
+    ])
     toast.success('Muster roll downloaded as CSV')
   }
 
@@ -617,7 +539,7 @@ export function AttendancePage() {
           title="Estimated Daily Wage Bill"
           numericValue={metrics.totalWages}
           category="Payroll Accrual"
-          subtitle="Base Wages + OT Disbursement"
+          subtitle="Piece earnings + daily wages + OT"
           prefix="₹"
           icon={IndianRupee}
           color="green"
@@ -694,9 +616,9 @@ export function AttendancePage() {
               <thead className="bg-surface-variant/40 text-xs uppercase font-semibold text-outline border-b border-outline-variant">
                 <tr>
                   <th className="px-4 py-3">Worker Details</th>
-                  <th className="px-4 py-3 text-right">Daily Rate</th>
+                  <th className="px-4 py-3 text-right">Pay basis</th>
                   <th className="px-4 py-3 text-center">Attendance Status</th>
-                  <th className="px-4 py-3 text-center">Overtime (OT)</th>
+                  <th className="px-4 py-3 text-center">Pieces / OT</th>
                   <th className="px-4 py-3 text-right">Earned Today</th>
                   <th className="px-4 py-3">Task / Production Notes</th>
                   <th className="px-4 py-3 text-right">Actions</th>
@@ -705,7 +627,7 @@ export function AttendancePage() {
               <tbody className="divide-y divide-outline-variant/60">
                 {filteredMuster.map(rec => {
                   const workerObj = workers.find(w => w.id === rec.worker_id)
-                  const lType = workerObj?.labour_type || 'general'
+                  const lType = rec.labour_type || workerObj?.labour_type || 'general'
                   const sLevel = workerObj?.skill_level || 'semi'
                   const hasPhoto = !!workerObj?.govt_id?.scanned_id_photo
 
@@ -811,24 +733,25 @@ export function AttendancePage() {
                                 {workerObj.address}
                               </p>
                             )}
-
-                            {/* Craftsmen Same Rate per Thickness Notice */}
-                            {lType === 'craftsmen' && workerObj?.craftsmen_thickness_rate && (
-                              <div className="text-[10px] font-medium text-indigo-600 mt-0.5 flex items-center gap-1">
-                                <Award className="h-3 w-3 shrink-0" />
-                                <span>Thickness Rate: 60mm: ₹{workerObj.craftsmen_thickness_rate.rate_60mm || 3.5} · 80mm: ₹{workerObj.craftsmen_thickness_rate.rate_80mm || 4.5} · 100mm: ₹{workerObj.craftsmen_thickness_rate.rate_100mm || 5.5}/sq.ft</span>
-                              </div>
-                            )}
                           </div>
                         </div>
                       </td>
 
-                      {/* Daily Rate */}
-                      <td className="px-4 py-3 align-top text-right font-mono text-outline">
-                        ₹{rec.daily_wage}
-                        <span className="block text-[10px] text-outline">
-                          OT: ₹{workerObj?.hourly_ot_rate || 90}/h
-                        </span>
+                      <td className="px-4 py-3 align-top text-right text-xs">
+                        {rec.pieces ? 'Per piece' : <>
+                          ₹{rec.daily_wage}/day
+                          {workerObj?.labour_type === 'craftsmen' ? (
+                            <button type="button" className="block text-primary underline mt-1"
+                              onClick={() => {
+                                if (!workerObj.piece_rates) return handleEditWorker(workerObj)
+                                if (window.confirm('Replace this saved daily wage and overtime with piece earnings for this shift? Earnings start at zero until you enter pieces.')) {
+                                  handleUpdateRecord(rec.worker_id, { pieces: {} })
+                                }
+                              }}>
+                              {workerObj.piece_rates ? 'Switch to pieces' : 'Set piece rates'}
+                            </button>
+                          ) : <span className="block text-[10px] text-outline">OT ₹{workerObj?.hourly_ot_rate}/h</span>}
+                        </>}
                       </td>
 
                       {/* Attendance Status */}
@@ -873,35 +796,62 @@ export function AttendancePage() {
                         </div>
                       </td>
 
-                      {/* Overtime (OT) */}
                       <td className="px-4 py-3 align-top text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <input
-                            type="number"
-                            min="0"
-                            max="12"
-                            step="0.5"
-                            value={rec.ot_hours || ''}
-                            placeholder="0"
-                            onChange={e => handleUpdateRecord(rec.worker_id, { ot_hours: parseFloat(e.target.value) || 0 })}
-                            className="w-16 px-2 py-1 text-xs font-mono font-bold text-center border border-outline-variant rounded-md bg-surface text-on-surface focus:outline-hidden focus:ring-1 focus:ring-primary"
-                          />
-                          <span className="text-xs text-outline">hrs</span>
-                        </div>
-                        {rec.ot_hours > 0 && (
-                          <span className="text-[10px] text-amber-700 font-mono mt-0.5 block">
-                            +₹{rec.ot_amount}
-                          </span>
-                        )}
+                        {rec.pieces ? (
+                          <div className="space-y-1 text-xs">
+                            {sizes.map(size => {
+                              const rate = rec.piece_rates?.[size] ?? workerObj?.piece_rates?.[size]
+                              if (!rate) return null
+                              return (
+                                <label key={size} className="flex items-center justify-between gap-2 whitespace-nowrap">
+                                  <span>{size} mm × ₹{rate}</span>
+                                  <input type="number" min="0" step="1" inputMode="numeric"
+                                    aria-label={`${rec.worker_name} ${size} mm pieces`}
+                                    disabled={rec.status === 'absent'}
+                                    value={rec.status === 'absent' ? '' : rec.pieces?.[size] || ''}
+                                    placeholder="0"
+                                    onChange={e => handleUpdateRecord(rec.worker_id, {
+                                      pieces: { ...rec.pieces, [size]: Number(e.target.value) }
+                                    })}
+                                    className="w-20 px-2 py-1.5 rounded-md border border-outline-variant bg-surface text-right tabular-nums disabled:opacity-50" />
+                                </label>
+                              )
+                            })}
+                            {workerObj && !workerObj.piece_rates && (
+                              <button type="button" className="text-primary underline" onClick={() => handleEditWorker(workerObj)}>
+                                Set piece rates
+                              </button>
+                            )}
+                          </div>
+                        ) : <>
+                          <div className="flex items-center justify-center gap-1">
+                            <input
+                              type="number"
+                              min="0"
+                              max="12"
+                              step="0.5"
+                              value={rec.ot_hours || ''}
+                              placeholder="0"
+                              onChange={e => handleUpdateRecord(rec.worker_id, { ot_hours: parseFloat(e.target.value) || 0 })}
+                              className="w-16 px-2 py-1 text-xs font-mono font-bold text-center border border-outline-variant rounded-md bg-surface text-on-surface focus:outline-hidden focus:ring-1 focus:ring-primary"
+                            />
+                            <span className="text-xs text-outline">hrs</span>
+                          </div>
+                          {rec.ot_hours > 0 && (
+                            <span className="text-[10px] text-amber-700 font-mono mt-0.5 block">
+                              +₹{rec.ot_amount}
+                            </span>
+                          )}
+                        </>}
                       </td>
 
                       {/* Earned Today */}
                       <td className="px-4 py-3 align-top text-right font-mono">
                         <div className="font-bold text-on-surface text-sm">
-                          ₹{rec.total_earned.toLocaleString('en-IN')}
+                          {formatCurrency(rec.total_earned)}
                         </div>
                         <div className="text-[10px] text-outline">
-                          {rec.status === 'present' ? 'Full Day' : rec.status === 'half_day' ? 'Half Day' : 'Unpaid'}
+                          {rec.pieces ? `${pieceCount(rec)} pieces` : rec.status === 'present' ? 'Full Day' : rec.status === 'half_day' ? 'Half Day' : 'Unpaid'}
                         </div>
                       </td>
 
@@ -974,7 +924,7 @@ export function AttendancePage() {
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
           <div className="bg-surface rounded-2xl w-full max-w-5xl max-h-[90vh] shadow-2xl flex flex-col border border-outline-variant overflow-hidden">
             {/* Header */}
-            <div className="p-6 border-b border-outline-variant flex items-center justify-between bg-surface-variant/30">
+            <div className="p-3 sm:p-6 border-b border-outline-variant flex items-center justify-between bg-surface-variant/30">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-bold">
                   <FileText className="h-5 w-5" />
@@ -983,12 +933,13 @@ export function AttendancePage() {
                   <h2 className="text-lg font-bold text-on-surface">
                     Factory Workforce Directory &amp; ID Records
                   </h2>
-                  <p className="text-xs text-outline mt-0.5">
+                  <p className="hidden sm:block text-xs text-outline mt-0.5">
                     Browse all registered labourers, view scanned identity documents, verify ID cards &amp; wage rates
                   </p>
                 </div>
               </div>
               <button
+                aria-label="Close directory"
                 onClick={() => setIsRosterModalOpen(false)}
                 className="p-2 text-outline hover:text-on-surface hover:bg-surface-variant rounded-lg transition-colors"
               >
@@ -1002,14 +953,15 @@ export function AttendancePage() {
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-outline" />
                 <input
                   type="text"
-                  placeholder="Search by worker name, phone, ID number..."
+                  aria-label="Search the labour directory"
+                  placeholder="Name, phone or ID number"
                   value={rosterSearch}
                   onChange={e => setRosterSearch(e.target.value)}
                   className="w-full pl-9 pr-3 py-2 text-xs border border-outline-variant rounded-lg bg-surface focus:outline-hidden focus:ring-2 focus:ring-primary"
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
                 <button
                   onClick={() => setRosterIdFilter('all')}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
@@ -1046,7 +998,7 @@ export function AttendancePage() {
             </div>
 
             {/* Grid of Worker ID Cards */}
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-6">
               {filteredRoster.length === 0 ? (
                 <div className="text-center py-12 text-outline">
                   <p className="text-sm font-semibold">No workers match your filter</p>
@@ -1113,7 +1065,7 @@ export function AttendancePage() {
                               {SKILL_LEVEL_LABELS[sLevel] || sLevel}
                             </span>
                             <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
-                              ₹{w.daily_wage_rate}/day
+                              {lType === 'craftsmen' ? (w.piece_rates ? 'Per piece' : 'Rates needed') : `₹${w.daily_wage_rate}/day`}
                             </span>
                           </div>
 
@@ -1215,17 +1167,12 @@ export function AttendancePage() {
               )}
             </div>
 
-            {/* Footer */}
-            <div className="p-4 border-t border-outline-variant flex items-center justify-between bg-surface-variant/30">
-              <p className="text-xs text-outline">
-                Showing {filteredRoster.length} of {workers.length} workers in factory register
+            <div className="flex flex-wrap items-center gap-2 p-3 sm:p-4 border-t border-outline-variant bg-surface-variant/30">
+              <p className="w-full sm:w-auto sm:mr-auto text-xs text-on-surface-variant" role="status">
+                {filteredRoster.length} of {workers.length} workers · IDs masked in print and PDF
               </p>
-              <button
-                onClick={() => setIsRosterModalOpen(false)}
-                className="px-4 py-1.5 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary/90 transition-colors"
-              >
-                Close Directory
-              </button>
+              <LabourRegister workers={filteredRoster} total={workers.length}
+                categories={LABOUR_TYPE_LABELS} skills={SKILL_LEVEL_LABELS} />
             </div>
           </div>
         </div>
@@ -1426,100 +1373,56 @@ export function AttendancePage() {
                 </div>
               </div>
 
-              {/* Craftsmen: Same Rate per Thickness Box */}
-              {workerLabourType === 'craftsmen' && (
-                <div className="p-4 bg-indigo-50/70 rounded-xl border border-indigo-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Award className="h-4 w-4 text-indigo-700" />
-                      <span className="text-xs font-bold text-indigo-900 uppercase tracking-wide">
-                        Craftsmen: Same Rate per Thickness
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 bg-indigo-100 text-indigo-800 rounded-full border border-indigo-200">
-                      Uniform Piece Rate
-                    </span>
-                  </div>
-                  <p className="text-xs text-indigo-700">
-                    Standard uniform piece-rate per paver block thickness for all craftsmen.
+              {workerLabourType === 'craftsmen' ? (
+                <fieldset className="p-4 rounded-xl border border-outline-variant bg-surface-variant/30">
+                  <legend className="px-1 text-sm font-semibold">Piece rates (₹ per block)</legend>
+                  <p className="text-xs text-on-surface-variant mb-3">
+                    Enter a rate for each thickness made. Record pieces in the shift muster to calculate earnings.
                   </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {sizes.map(size => (
+                      <label key={size} className="text-xs font-semibold">{size} mm
+                        <input type="number" min="0.01" step="0.01" inputMode="decimal"
+                          placeholder="—" value={pieceRates[size] ?? ''}
+                          onChange={e => setPieceRates({ ...pieceRates, [size]: e.target.value === '' ? undefined : Number(e.target.value) })}
+                          className="mt-1 w-full px-2 py-2 text-sm tabular-nums border border-outline-variant rounded-lg bg-surface" />
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : (
+                <div className="grid grid-cols-2 gap-4 p-4 bg-surface-variant/30 rounded-xl border border-outline-variant/60">
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface mb-1">
+                      Daily Base Wage Rate (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      min="100"
+                      step="50"
+                      value={workerWage}
+                      onChange={e => setWorkerWage(parseFloat(e.target.value) || 0)}
+                      className="w-full px-3 py-2 text-sm font-mono font-bold border border-outline-variant rounded-lg bg-surface text-on-surface focus:outline-hidden focus:ring-2 focus:ring-primary"
+                    />
+                    <span className="text-[10px] text-outline mt-0.5 block">Full 8-hour shift rate</span>
+                  </div>
 
-                  <div className="grid grid-cols-3 gap-2.5 pt-1">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-indigo-900 mb-1">
-                        60mm (₹/sq.ft)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        value={craftsmenRate60}
-                        onChange={e => setCraftsmenRate60(parseFloat(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 text-xs font-mono font-bold border border-indigo-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-indigo-900 mb-1">
-                        80mm (₹/sq.ft)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        value={craftsmenRate80}
-                        onChange={e => setCraftsmenRate80(parseFloat(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 text-xs font-mono font-bold border border-indigo-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-indigo-900 mb-1">
-                        100mm (₹/sq.ft)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        value={craftsmenRate100}
-                        onChange={e => setCraftsmenRate100(parseFloat(e.target.value) || 0)}
-                        className="w-full px-2.5 py-1.5 text-xs font-mono font-bold border border-indigo-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-on-surface mb-1">
+                      Hourly Overtime Rate (₹/hr) *
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="10"
+                      value={workerOtRate}
+                      onChange={e => setWorkerOtRate(parseFloat(e.target.value) || 0)}
+                      className="w-full px-3 py-2 text-sm font-mono font-bold border border-outline-variant rounded-lg bg-surface text-amber-700 focus:outline-hidden focus:ring-2 focus:ring-primary"
+                    />
+                    <span className="text-[10px] text-outline mt-0.5 block">Hourly compensation</span>
                   </div>
                 </div>
               )}
-
-              {/* Wage & Overtime Rates */}
-              <div className="grid grid-cols-2 gap-4 p-4 bg-surface-variant/30 rounded-xl border border-outline-variant/60">
-                <div>
-                  <label className="block text-xs font-semibold text-on-surface mb-1">
-                    Daily Base Wage Rate (₹) *
-                  </label>
-                  <input
-                    type="number"
-                    min="100"
-                    step="50"
-                    value={workerWage}
-                    onChange={e => setWorkerWage(parseFloat(e.target.value) || 0)}
-                    className="w-full px-3 py-2 text-sm font-mono font-bold border border-outline-variant rounded-lg bg-surface text-on-surface focus:outline-hidden focus:ring-2 focus:ring-primary"
-                  />
-                  <span className="text-[10px] text-outline mt-0.5 block">Full 8-hour shift rate</span>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-on-surface mb-1">
-                    Hourly Overtime Rate (₹/hr) *
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="10"
-                    value={workerOtRate}
-                    onChange={e => setWorkerOtRate(parseFloat(e.target.value) || 0)}
-                    className="w-full px-3 py-2 text-sm font-mono font-bold border border-outline-variant rounded-lg bg-surface text-amber-700 focus:outline-hidden focus:ring-2 focus:ring-primary"
-                  />
-                  <span className="text-[10px] text-outline mt-0.5 block">Hourly compensation</span>
-                </div>
-              </div>
             </div>
 
             {/* Footer */}

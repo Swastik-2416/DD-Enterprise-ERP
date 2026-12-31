@@ -52,8 +52,8 @@ const NAV_SECTIONS: NavSection[] = [
       {
         label: 'Procurement', icon: ShoppingCart, children: [
           { label: 'Purchase Orders', icon: ShoppingCart, path: '/procurement/purchase-orders' },
-          { label: 'Purchase Invoices', icon: ShoppingCart, path: '/procurement/purchase-invoices' },
           { label: 'Purchase Returns', icon: RotateCcw, path: '/procurement/returns' },
+          { label: 'Purchase Invoices', icon: ShoppingCart, path: '/procurement/purchase-invoices' },
         ]
       },
     ]
@@ -66,9 +66,9 @@ const NAV_SECTIONS: NavSection[] = [
           { label: 'Quotations', icon: ShoppingBag, path: '/sales/quotations' },
           { label: 'Sales Orders', icon: ShoppingBag, path: '/sales/orders' },
           { label: 'Proforma Invoices', icon: FileText, path: '/sales/proforma' },
-          { label: 'Invoices', icon: ShoppingBag, path: '/sales/invoices' },
-          { label: 'Sales Returns', icon: RotateCcw, path: '/sales/credit-notes' },
           { label: 'Delivery Challans', icon: Truck, path: '/sales/delivery-challans' },
+          { label: 'Sales Returns', icon: RotateCcw, path: '/sales/credit-notes' },
+          { label: 'Sales Invoices', icon: ShoppingBag, path: '/sales/invoices' },
         ]
       },
       {

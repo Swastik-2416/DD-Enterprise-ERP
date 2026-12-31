@@ -45,6 +45,9 @@ export function DDInvoicePrintModal({
   // Copy Type State (Dropdown)
   const [copyType, setCopyType] = useState<InvoiceCopy>('ORIGINAL FOR RECIPIENT')
 
+  const billingAddress = invoice.billing_address ||
+    [invoice.customer?.address, invoice.customer?.city, invoice.customer?.state].filter(Boolean).join(', ') || '—'
+
   // Share Menu Dropdown State
   const [showShareMenu, setShowShareMenu] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -537,34 +540,19 @@ export function DDInvoicePrintModal({
                 </div>
               </div>
 
-              {/* 3. Customer Detail Box */}
-              <div className="p-2.5 border-b border-black space-y-0.5 shrink-0">
-                <span className="text-[8.5px] font-bold uppercase text-black/70 tracking-wider">
-                  Customer Detail
-                </span>
-                <h3 className="text-xs font-black uppercase text-black">
-                  {invoice.customer?.name || 'CASH CUSTOMER'}
-                </h3>
-                {invoice.customer?.contact_person && (
-                  <p className="text-[9px]">{invoice.customer.contact_person}</p>
-                )}
-                <p className="text-[9px] text-black">
-                  {invoice.customer?.address ? `${invoice.customer.address}, ` : ''}
-                  {invoice.customer?.city || 'North 24 Parganas'}, {invoice.customer?.state || 'West Bengal'}
-                </p>
-                <div className="flex flex-wrap gap-4 text-[9px] pt-0.5">
-                  <p>
-                    <span className="font-semibold">Phone :</span> {invoice.customer?.phone || '—'}
-                  </p>
-                  <p>
-                    <span className="font-semibold">Place of Supply :</span>{' '}
-                    {invoice.customer?.state ? `${invoice.customer.state} ( 19 )` : 'West Bengal ( 19 )'}
-                  </p>
-                  {invoice.customer?.gstin && (
-                    <p>
-                      <span className="font-semibold">GSTIN :</span> {invoice.customer.gstin}
-                    </p>
-                  )}
+              <div className="grid grid-cols-2 divide-x divide-black border-b border-black shrink-0 text-[9px] text-black">
+                <div className="p-2.5 space-y-0.5 break-words">
+                  <strong className="uppercase tracking-wider">Bill To</strong>
+                  <h3 className="font-bold text-xs uppercase">{invoice.billing_name || invoice.customer?.name || 'Cash customer'}</h3>
+                  <p className="whitespace-pre-line">{billingAddress}</p>
+                  {invoice.customer?.gstin && <p>GSTIN {invoice.customer.gstin}</p>}
+                  {invoice.customer?.phone && <p>Phone {invoice.customer.phone}</p>}
+                </div>
+                <div className="p-2.5 space-y-0.5 break-words">
+                  <strong className="uppercase tracking-wider">Ship To</strong>
+                  <h3 className="font-bold text-xs uppercase">{invoice.consignee_name || invoice.billing_name || invoice.customer?.name || 'Cash customer'}</h3>
+                  <p className="whitespace-pre-line">{invoice.shipping_address || billingAddress}</p>
+                  {invoice.customer?.contact_person && <p>{invoice.customer.contact_person}</p>}
                 </div>
               </div>
 

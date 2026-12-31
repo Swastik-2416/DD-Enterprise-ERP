@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  BarChart3, Printer, FileText, ArrowRight, ShieldCheck,
-  Download, Loader2, Calendar, FileSpreadsheet
+  BarChart3, Printer, FileText, ShieldCheck,
+  FileSpreadsheet
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
-import { formatCurrency, formatDate } from '@/lib/formatters'
+import { downloadCsv, fiscalRange } from '@/lib/reports'
+import { currentFYYear, formatCurrency, formatDate } from '@/lib/formatters'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/cn'
@@ -20,48 +21,58 @@ interface PurchaseWithSupplier extends PurchaseInvoice {
   supplier?: Supplier
 }
 
+async function postedInvoices<T>(
+  table: 'invoices' | 'purchase_invoices', companyId: string, from: string, to: string
+) {
+  const fields = table === 'invoices'
+    ? '*, customer:customers(id, name, gstin)'
+    : '*, supplier:suppliers(id, name, gstin)'
+  const rows: T[] = []
+  // Yearly reports can exceed the Supabase response limit.
+  for (;;) {
+    const { data, error } = await supabase.from(table).select(fields)
+      .eq('company_id', companyId)
+      .eq('status', 'posted')
+      .gte('date', from)
+      .lte('date', to)
+      .order('date', { ascending: false })
+      .order('id')
+      .range(rows.length, rows.length + 499)
+    if (error) throw error
+    rows.push(...data as T[])
+    if (data.length < 500) return rows
+  }
+}
+
 export function GstReportPage() {
   const { user } = useAuth()
   const companyId = user?.company_id || ''
 
+  const [period, setPeriod] = useState('Monthly')
+  const currentYear = currentFYYear()
+  const [year, setYear] = useState(currentYear)
+  const [month, setMonth] = useState(() => (new Date().getMonth() + 9) % 12)
+  const quarter = Math.floor(month / 3)
+  const [custom, setCustom] = useState(() => fiscalRange(year, month, 1))
+  const [from, to] = period === 'Date range' ? custom
+    : period === 'Yearly' ? fiscalRange(year, 0, 12)
+    : period === 'Quarterly' ? fiscalRange(year, quarter * 3, 3)
+    : fiscalRange(year, month, 1)
+  const valid = !!from && !!to && from <= to
+  const field = 'block mt-1 w-full min-w-0 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface focus:ring-2 focus:ring-primary'
+
   // ─── Live Queries ─────────────────────────────────────────────────────────
 
-  const { data: postedSales = [], isLoading: salesLoading } = useQuery({
-    queryKey: ['gst_sales', companyId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('invoices')
-        .select(`
-          *,
-          customer:customers(id, name, gstin)
-        `)
-        .eq('company_id', companyId)
-        .eq('status', 'posted')
-        .order('date', { ascending: false })
-
-      if (error) throw error
-      return (data || []) as SalesWithCustomer[]
-    },
-    enabled: !!companyId,
+  const { data: postedSales = [], isLoading: salesLoading, isError: salesError } = useQuery({
+    queryKey: ['gst_sales', companyId, from, to],
+    queryFn: () => postedInvoices<SalesWithCustomer>('invoices', companyId, from, to),
+    enabled: !!companyId && valid,
   })
 
-  const { data: postedPurchases = [], isLoading: purchasesLoading } = useQuery({
-    queryKey: ['gst_purchases', companyId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('purchase_invoices')
-        .select(`
-          *,
-          supplier:suppliers(id, name, gstin)
-        `)
-        .eq('company_id', companyId)
-        .eq('status', 'posted')
-        .order('date', { ascending: false })
-
-      if (error) throw error
-      return (data || []) as PurchaseWithSupplier[]
-    },
-    enabled: !!companyId,
+  const { data: postedPurchases = [], isLoading: purchasesLoading, isError: purchasesError } = useQuery({
+    queryKey: ['gst_purchases', companyId, from, to],
+    queryFn: () => postedInvoices<PurchaseWithSupplier>('purchase_invoices', companyId, from, to),
+    enabled: !!companyId && valid,
   })
 
   // Sales (Outward)
@@ -84,31 +95,21 @@ export function GstReportPage() {
   const netSgstPayable = Math.max(0, outputSgst - inputSgst)
   const netTotalPayable = netCgstPayable + netSgstPayable
 
-  // CSV Export helper
+  const failed = salesError || purchasesError
+  const ready = valid && !!companyId && !failed && !salesLoading && !purchasesLoading
   const exportCsv = () => {
-    let csvContent = 'data:text/csv;charset=utf-8,'
-
-    // GSTR-1 Outward section
-    csvContent += 'GSTR-1 OUTWARD SUPPLIES (SALES)\r\n'
-    csvContent += 'Invoice Number,Date,Customer,GSTIN,Type,Taxable Value,CGST,SGST,Total\r\n'
-    postedSales.forEach(s => {
-      csvContent += `"${s.invoice_number}","${s.date}","${s.customer?.name || ''}","${s.customer?.gstin || ''}","${s.type}",${s.taxable_amount},${s.cgst_amount},${s.sgst_amount},${s.total_amount}\r\n`
-    })
-
-    csvContent += '\r\n\r\nGSTR-3B INWARD SUPPLIES (PURCHASES / ITC)\r\n'
-    csvContent += 'Bill Number,Date,Vendor,Vendor GSTIN,Vendor Ref Bill,Taxable Value,Input CGST,Input SGST,Total\r\n'
-    postedPurchases.forEach(p => {
-      csvContent += `"${p.invoice_number}","${p.date}","${p.supplier?.name || ''}","${p.supplier?.gstin || ''}","${p.supplier_invoice_number || ''}",${p.taxable_amount},${p.cgst_amount},${p.sgst_amount},${p.total_amount}\r\n`
-    })
-
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `GST_Report_DD_Enterprise_${new Date().toISOString().split('T')[0]}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    toast.success('GST Report downloaded as CSV')
+    downloadCsv(`GST_${from}_to_${to}.csv`, [
+      ['GSTR-1 OUTWARD SUPPLIES (SALES)'],
+      ['Invoice Number', 'Date', 'Customer', 'GSTIN', 'Type', 'Taxable Value', 'CGST', 'SGST', 'Total'],
+      ...postedSales.map(s => [s.invoice_number, s.date, s.customer?.name, s.customer?.gstin,
+        s.type, s.taxable_amount, s.cgst_amount, s.sgst_amount, s.total_amount]),
+      [],
+      ['GSTR-3B INWARD SUPPLIES (PURCHASES / ITC)'],
+      ['Bill Number', 'Date', 'Vendor', 'Vendor GSTIN', 'Vendor Ref Bill', 'Taxable Value', 'Input CGST', 'Input SGST', 'Total'],
+      ...postedPurchases.map(p => [p.invoice_number, p.date, p.supplier?.name, p.supplier?.gstin,
+        p.supplier_invoice_number, p.taxable_amount, p.cgst_amount, p.sgst_amount, p.total_amount]),
+    ])
+    toast.success('GST report downloaded as CSV')
   }
 
   return (
@@ -117,34 +118,83 @@ export function GstReportPage() {
         title="GST Summary & Returns (GSTR-1 / 3B)"
         subtitle="Intra-state CGST & SGST reconciliation, Input Tax Credit (ITC) ledger & net tax liability"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
             <button
               type="button"
+              disabled={!ready}
               onClick={exportCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-2 border border-outline-variant bg-surface text-on-surface-variant text-xs font-semibold rounded-lg hover:bg-background transition-colors"
+              className="disabled:opacity-50 inline-flex items-center gap-1.5 px-3 py-2 border border-outline-variant bg-surface text-on-surface-variant text-xs font-semibold rounded-lg hover:bg-background transition-colors"
             >
               <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-              Export CSV / Excel
+              Export CSV
             </button>
             <button
               type="button"
+              disabled={!ready}
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary/90 transition-colors shadow-2xs"
+              className="disabled:opacity-50 inline-flex items-center gap-1.5 px-3 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary/90 transition-colors shadow-2xs"
             >
               <Printer className="h-4 w-4" />
-              Print GSTR Summary
+              Print summary
             </button>
           </div>
         }
       />
 
+      <div className="grid gap-3 sm:grid-cols-3 rounded-xl border border-outline-variant bg-surface p-4 text-xs font-medium print:hidden">
+        <label>Period
+          <select className={field} value={period} onChange={e => setPeriod(e.target.value)}>
+            {['Monthly', 'Quarterly', 'Yearly', 'Date range'].map(p => <option key={p}>{p}</option>)}
+          </select>
+        </label>
+        {period === 'Date range' ? (
+          <>
+            <label className="min-w-0">From
+              <input type="date" className={field} value={from} max={to} onChange={e => setCustom([e.target.value, to])} />
+            </label>
+            <label className="min-w-0">To
+              <input type="date" className={field} value={to} min={from} onChange={e => setCustom([from, e.target.value])} />
+            </label>
+          </>
+        ) : (
+          <label>Financial year
+            <select className={field} value={year} onChange={e => setYear(Number(e.target.value))}>
+              {Array.from({ length: currentYear - 2017 + 1 }, (_, i) => currentYear - i).map(y =>
+                <option key={y} value={y}>{y}–{y + 1}</option>)}
+            </select>
+          </label>
+        )}
+        {period === 'Monthly' && (
+          <label>Month
+            <select className={field} value={month} onChange={e => setMonth(Number(e.target.value))}>
+              {['April','May','June','July','August','September','October','November','December','January','February','March']
+                .map((name, i) => <option key={name} value={i}>{name}</option>)}
+            </select>
+          </label>
+        )}
+        {period === 'Quarterly' && (
+          <label>Quarter
+            <select className={field} value={quarter} onChange={e => setMonth(Number(e.target.value) * 3)}>
+              {['Q1 · Apr–Jun', 'Q2 · Jul–Sep', 'Q3 · Oct–Dec', 'Q4 · Jan–Mar']
+                .map((name, i) => <option key={name} value={i}>{name}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+
+      {!ready ? (
+        <p role="status" className="text-sm text-on-surface-variant">
+          {!from || !to ? 'Select both dates.' : !valid ? 'The end date must be on or after the start date.'
+            : failed ? 'Could not load the GST report. Please retry.' : 'Loading GST report…'}
+        </p>
+      ) : <>
       {/* Tax Position Banner */}
       <div className="bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 rounded-2xl p-6 text-white shadow-ambient">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
             <div className="flex items-center gap-2 text-blue-200 text-xs font-semibold uppercase tracking-wider">
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              Regular GST Taxpayer · FY 2025–26
+              {formatDate(from)} – {formatDate(to)}
             </div>
             <div className="text-3xl font-extrabold mt-1 tracking-tight">
               {formatCurrency(netTotalPayable)}
@@ -222,7 +272,7 @@ export function GstReportPage() {
           badge="Form PMT-06"
           numericValue={netTotalPayable}
           prefix="₹"
-          subtitle="Due by 20th of subsequent month"
+          subtitle="For the selected period"
           icon={BarChart3}
           color="amber"
         >
@@ -255,11 +305,7 @@ export function GstReportPage() {
           </span>
         </div>
 
-        {salesLoading ? (
-          <div className="py-12 flex items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          </div>
-        ) : postedSales.length === 0 ? (
+        {postedSales.length === 0 ? (
           <div className="p-8 text-center text-outline text-xs">
             No posted sales invoices found in this period.
           </div>
@@ -341,11 +387,7 @@ export function GstReportPage() {
           </span>
         </div>
 
-        {purchasesLoading ? (
-          <div className="py-12 flex items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          </div>
-        ) : postedPurchases.length === 0 ? (
+        {postedPurchases.length === 0 ? (
           <div className="p-8 text-center text-outline text-xs">
             No posted purchase bills found in this period.
           </div>
@@ -401,6 +443,7 @@ export function GstReportPage() {
           </div>
         )}
       </div>
+      </>}
     </div>
   )
 }

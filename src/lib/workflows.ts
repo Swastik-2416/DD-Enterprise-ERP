@@ -2,6 +2,12 @@ import type { QuotationRecord, SalesOrderRecord } from '../types/sales.types'
 import type { DeliveryChallanRecord } from '../types/transport.types'
 
 export type Source = QuotationRecord | SalesOrderRecord
+export function quotationAddress(q: QuotationRecord, side: 'billing' | 'shipping') {
+  const street = q[`${side}_address`]
+  if (!street) return undefined
+  return [street, q[`${side}_city`], q[`${side}_state`], q[`${side}_pincode`]].filter(Boolean).join(', ')
+}
+
 export const reference = (s: Source) => 'quote_number' in s ? s.quote_number : s.order_number
 export const issued = (c: DeliveryChallanRecord) => ['dispatched','delivered','signed_pod'].includes(c.status)
 export const roundQuantity = (n: number) => Number(n.toFixed(8))
@@ -38,11 +44,23 @@ export function reconcile(order: SalesOrderRecord, challans: DeliveryChallanReco
 }
 
 export type Bill = { status: string; invoice_number: string; allocations?: {key:string;qty:number}[] }
+export function invoiceDependency(id: string, bills: Bill[]) {
+  return bills.find(b => b.status !== 'cancelled' && b.allocations?.some(a => a.key.startsWith(id + ':')))?.invoice_number
+}
+
+// A typed legacy reference may point to an external invoice. Only release it
+// automatically if the register confirms that invoice was cancelled.
+export function linkedInvoiceRef(doc: DeliveryChallanRecord, bills: Bill[]) {
+  const ref = doc.invoice_ref?.trim()
+  const matches = bills.filter(b => b.invoice_number === ref)
+  return matches.length && matches.every(b => b.status === 'cancelled') ? undefined : ref
+}
+
 export function available(doc: DeliveryChallanRecord | QuotationRecord, bills: Bill[], challans: DeliveryChallanRecord[] = []) {
   const entries = 'quote_number' in doc
     ? outstanding(doc,challans).map(l => ({...l,qty:l.remaining}))
-    : issued(doc) && !doc.invoice_ref ? doc.lines.map(l => ({
-        ...l, qty:l.dispatch_qty, rate:l.unit_rate ?? 0, gst_rate:l.tax_rate ?? 18,
+    : issued(doc) && !linkedInvoiceRef(doc,bills) ? doc.lines.map(l => ({
+        ...l, qty:roundQuantity(l.dispatch_qty - (doc.prebill_return?.quantities[l.id] ?? 0)), rate:l.unit_rate ?? 0, gst_rate:l.tax_rate ?? 18,
       })) : []
   return entries.map(l => {
     const id = doc.id + ':' + l.id

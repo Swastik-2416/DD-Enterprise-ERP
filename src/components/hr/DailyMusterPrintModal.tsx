@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Printer, Copy, Check, X } from 'lucide-react'
-import { formatDate } from '@/lib/formatters'
+import { formatCurrency, formatDate } from '@/lib/formatters'
 import { useCompany } from '@/contexts/CompanyContext'
+import { sizes, pieceCount } from '@/lib/wages'
 import type { DailyAttendanceRecord } from '@/types/hr.types'
 
 interface DailyMusterPrintModalProps {
@@ -39,7 +40,7 @@ export function DailyMusterPrintModal({
       `Shift: ${shift}\n` +
       `Total Present: ${totalPresent} | Half Day: ${totalHalfDay} | Absent: ${totalAbsent}\n` +
       `Total OT Hours: ${totalOtHours} hrs\n` +
-      `Estimated Daily Wage Bill: ₹${totalWageBill.toLocaleString('en-IN')}`
+      `Estimated Daily Wage Bill: ${formatCurrency(totalWageBill)}`
     navigator.clipboard.writeText(text)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
@@ -151,7 +152,7 @@ export function DailyMusterPrintModal({
               </div>
               <div>
                 <span className="text-[10px] uppercase text-slate-600 font-bold block">Daily Wages Bill</span>
-                <span className="font-bold text-black text-sm font-mono">₹{totalWageBill.toLocaleString('en-IN')}</span>
+                <span className="font-bold text-black text-sm font-mono">{formatCurrency(totalWageBill)}</span>
               </div>
             </div>
 
@@ -162,7 +163,7 @@ export function DailyMusterPrintModal({
                   <th className="border-r border-black p-1.5 text-center w-8">SL</th>
                   <th className="border-r border-black p-1.5 text-left">Worker Name &amp; Dept</th>
                   <th className="border-r border-black p-1.5 text-center w-20">Status</th>
-                  <th className="border-r border-black p-1.5 text-right w-16">Base Rate</th>
+                  <th className="border-r border-black p-1.5 text-right w-16">Rate / pieces</th>
                   <th className="border-r border-black p-1.5 text-right w-14">OT (Hrs)</th>
                   <th className="border-r border-black p-1.5 text-right w-20">Earned</th>
                   <th className="p-1.5 text-center w-28">Signature / Thumb</th>
@@ -175,6 +176,10 @@ export function DailyMusterPrintModal({
                     <td className="border-r border-black p-1.5">
                       <span className="font-bold text-black">{r.worker_name}</span>
                       <span className="text-[10px] text-slate-600 block">{r.labour_type ? r.labour_type.toUpperCase().replace('_', ' ') : r.department || ''}</span>
+                      {r.pieces && r.status !== 'absent' && sizes.map(size =>
+                        r.pieces?.[size] ? <div key={size} className="text-[10px]">
+                          {size} mm · {r.pieces[size]} × ₹{r.piece_rates?.[size]}
+                        </div> : null)}
                     </td>
                     <td className="border-r border-black p-1.5 text-center">
                       <span className={`inline-block font-black text-[11px] px-1.5 py-0.5 uppercase ${
@@ -188,13 +193,13 @@ export function DailyMusterPrintModal({
                       </span>
                     </td>
                     <td className="border-r border-black p-1.5 text-right font-mono">
-                      ₹{r.daily_wage}
+                      {r.pieces ? `${pieceCount(r)} pcs` : `₹${r.daily_wage}`}
                     </td>
                     <td className="border-r border-black p-1.5 text-right font-mono font-medium">
                       {r.ot_hours > 0 ? `${r.ot_hours} h` : '-'}
                     </td>
                     <td className="border-r border-black p-1.5 text-right font-mono font-bold text-black">
-                      ₹{r.total_earned.toLocaleString('en-IN')}
+                      {formatCurrency(r.total_earned)}
                     </td>
                     <td className="p-1.5 text-center"></td>
                   </tr>
@@ -206,7 +211,7 @@ export function DailyMusterPrintModal({
                   <td className="border-r border-black p-2 text-right"></td>
                   <td className="border-r border-black p-2 text-right font-mono">{totalOtHours} h</td>
                   <td className="border-r border-black p-2 text-right font-mono text-sm text-black">
-                    ₹{totalWageBill.toLocaleString('en-IN')}
+                    {formatCurrency(totalWageBill)}
                   </td>
                   <td className="p-2"></td>
                 </tr>

@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Package, Search, Filter, AlertTriangle, CheckCircle,
-  Printer, ArrowDownLeft, ArrowUpRight, History, Edit3,
+  Printer, FileSpreadsheet, ArrowDownLeft, ArrowUpRight, History, Edit3,
   Loader2, X, Sparkles, IndianRupee
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { StockBadge } from '@/components/shared/StatusBadge'
+import { downloadCsv } from '@/lib/reports'
+import { StockBadge, stockStatus } from '@/components/shared/StatusBadge'
 import { formatCurrency, formatNumber, formatDate } from '@/lib/formatters'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
@@ -27,18 +28,16 @@ function useItems(companyId: string) {
   return useQuery({
     queryKey: ['stock_report_items', companyId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('items')
-        .select(`
-          *,
-          category:item_categories(id, name, type),
-          unit:units(id, name, symbol)
-        `)
-        .eq('company_id', companyId)
-        .order('name')
-
-      if (error) throw error
-      return (data || []) as ItemWithDetails[]
+      const rows: ItemWithDetails[] = []
+      for (;;) {
+        const { data, error } = await supabase.from('items')
+          .select('*, category:item_categories(id, name, type), unit:units(id, name, symbol)')
+          .eq('company_id', companyId).order('name').order('id')
+          .range(rows.length,rows.length+499)
+        if (error) throw error
+        rows.push(...data as ItemWithDetails[])
+        if (data.length < 500) return rows
+      }
     },
     enabled: !!companyId,
   })
@@ -48,24 +47,18 @@ function useStockBalances(companyId: string) {
   return useQuery({
     queryKey: ['stock_report_balances', companyId],
     queryFn: async () => {
-      const { data: itemRows } = await (supabase.from('items') as any)
-        .select('id')
-        .eq('company_id', companyId)
-
-      if (!itemRows?.length) return {}
-      const ids = (itemRows as { id: string }[]).map(i => i.id)
-
-      const { data, error } = await (supabase.from('stock_balances') as any)
-        .select('item_id, qty_on_hand, updated_at')
-        .in('item_id', ids)
-        .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-
-      if (error) throw error
       const map: Record<string, number> = {}
-      ;(data as { item_id: string; qty_on_hand: number }[])?.forEach(b => {
-        map[b.item_id] = Number(b.qty_on_hand) || 0
-      })
-      return map
+      for (let start=0; ; start+=500) {
+        const {data,error} = await supabase.from('stock_balances')
+          .select('item_id, qty_on_hand, items!inner(company_id)')
+          .eq('items.company_id',companyId).eq('warehouse_id',DEFAULT_WAREHOUSE_ID)
+          .order('item_id').range(start,start+499)
+        if (error) throw error
+        for (const row of data as {item_id:string;qty_on_hand:number}[]) {
+          map[row.item_id] = Number(row.qty_on_hand) || 0
+        }
+        if (data.length < 500) return map
+      }
     },
     enabled: !!companyId,
   })
@@ -103,8 +96,8 @@ export function StockReportPage() {
   const [adjustItem, setAdjustItem] = useState<ItemWithDetails | null>(null)
   const [ledgerItem, setLedgerItem] = useState<ItemWithDetails | null>(null)
 
-  const { data: items = [], isLoading: itemsLoading } = useItems(companyId)
-  const { data: stockMap = {}, isLoading: balancesLoading } = useStockBalances(companyId)
+  const { data: items = [], isLoading: itemsLoading, isError: itemsError } = useItems(companyId)
+  const { data: stockMap = {}, isLoading: balancesLoading, isError: balancesError } = useStockBalances(companyId)
 
   // Movements for ledger modal
   const { data: movements = [], isLoading: movementsLoading } = useItemStockMovements(
@@ -121,6 +114,7 @@ export function StockReportPage() {
       ...item,
       qty_on_hand: qty,
       is_low: isLow,
+      valuationRate,
       valuation,
     }
   })
@@ -141,6 +135,36 @@ export function StockReportPage() {
 
   const totalValuation = itemsWithStock.reduce((s, i) => s + i.valuation, 0)
   const lowStockCount = itemsWithStock.filter(i => i.is_low).length
+
+  const [exporting, setExporting] = useState(false)
+  const exportStock = async (excel: boolean) => {
+    const name = `Stock_Report_${new Date().toLocaleDateString('en-CA')}`
+    const rows = [
+      ['SKU', 'Item Name', 'Category', 'Unit', 'Current Stock', 'Min Threshold', 'Base Rate (INR)', 'Stock Valuation (INR)', 'Status'],
+      ...filtered.map(item => [
+        item.sku, item.name, item.category?.name, item.unit?.symbol, item.qty_on_hand,
+        item.min_stock_level, item.valuationRate, Number(item.valuation.toFixed(2)),
+        stockStatus(item.qty_on_hand, item.min_stock_level),
+      ]),
+    ]
+    if (!excel) return downloadCsv(name + '.csv', rows)
+    setExporting(true)
+    try {
+      const { default: writeExcel } = await import('write-excel-file/browser')
+      await writeExcel(rows.map((row, index) => row.map((value, column) => {
+        if (!index) return { value: String(value), fontWeight: 'bold' as const, color: '#FFFFFF', backgroundColor: '#083B63' }
+        if (typeof value === 'number') return { value, format: column >= 6 ? '#,##0.00' : '#,##0.00##' }
+        return value ?? ''
+      })), {
+        sheet: 'Stock valuation', stickyRowsCount: 1, orientation: 'landscape',        autoFilter: { from: { row: 1, column: 1 }, to: { row: rows.length, column: rows[0].length } },
+        columns: [20,40,24,12,18,18,20,25,18].map(width => ({width})),
+      }).toFile(name + '.xlsx')
+    } catch {
+      toast.error('Could not export the Excel workbook. Please retry.')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   // Adjustment Mutation
   const adjustMutation = useMutation({
@@ -212,6 +236,17 @@ export function StockReportPage() {
       <PageHeader
         title="Stock Valuation & Inventory Report"
         subtitle="Live physical inventory balances, minimum re-order thresholds, and warehouse valuation"
+        actions={<div className="flex flex-wrap gap-2">
+          {([false,true] as const).map(excel => <button key={String(excel)}
+            type="button"
+            disabled={exporting || itemsLoading || balancesLoading || itemsError || balancesError || !filtered.length}
+            onClick={() => exportStock(excel)}
+            className="inline-flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-4 py-2 text-xs font-semibold hover:bg-background disabled:opacity-50 print:hidden"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+            {excel ? exporting ? 'Exporting…' : 'Export Excel' : 'Export CSV'}
+          </button>)}
+        </div>}
         action={{
           label: 'Print Stock Sheet',
           icon: Printer,
@@ -295,7 +330,9 @@ export function StockReportPage() {
 
       {/* Table */}
       <div className="bg-surface border border-outline-variant rounded-xl overflow-hidden shadow-xs">
-        {itemsLoading || balancesLoading ? (
+        {itemsError || balancesError ? (
+          <p role="alert" className="p-4 text-sm">Unable to load stock balances. Please retry.</p>
+        ) : itemsLoading || balancesLoading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
@@ -340,7 +377,7 @@ export function StockReportPage() {
                       {formatNumber(item.min_stock_level, 0)} {item.unit?.symbol || ''}
                     </td>
                     <td className="py-3 px-4 text-right text-on-surface-variant">
-                      {formatCurrency(item.type === 'finished_good' ? item.selling_rate : item.purchase_rate)}
+                      {formatCurrency(item.valuationRate)}
                     </td>
                     <td className="py-3 px-4 text-right font-semibold text-on-surface">
                       {formatCurrency(item.valuation)}

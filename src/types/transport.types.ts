@@ -13,6 +13,10 @@ export interface Transporter {
   created_at: string
 }
 
+export function transporterRegistration(transporter?: Pick<Transporter, 'gstin'>) {
+  return transporter?.gstin?.trim() ? 'Registered' : 'Unregistered'
+}
+
 export interface FreightTrip {
   id: string
   trip_number: string
@@ -100,6 +104,10 @@ export type ChallanType =
   | 'other'
 
 export interface DeliveryChallanRecord {
+  prebill_return?: { date: string; reason: string; quantities: Record<string, number> }
+  billing_address?: string
+  billing_name?: string
+  consignee_name?: string
   source_id?: string
   id: string
   challan_number: string
@@ -113,7 +121,7 @@ export interface DeliveryChallanRecord {
   order_ref?: string
   challan_type?: ChallanType
   place_of_supply?: string
-  dispatch_mode?: 'single' | 'multi_vehicle'
+  dispatch_mode?: 'single' | 'multi_vehicle' | 'hand_delivery'
   transporter_id?: string
   transporter_name?: string
   vehicle_number: string

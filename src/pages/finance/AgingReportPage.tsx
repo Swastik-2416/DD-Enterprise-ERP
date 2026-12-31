@@ -1,4 +1,4 @@
-import { netSale } from '@/lib/receivables'
+import { amountDue, netSale } from '@/lib/receivables'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -175,9 +175,8 @@ export function AgingReportPage() {
       })
 
       purchaseBills.forEach(bill => {
-        const totalAmt = Number(bill.total_amount) || 0
-        // Currently purchase bills status = posted indicates pending settlement
-        if (bill.status === 'posted' && partyMap[bill.supplier_id]) {
+        const totalAmt = amountDue(bill)
+        if (bill.status === 'posted' && totalAmt > 0 && partyMap[bill.supplier_id]) {
           const days = getDaysDiff(bill.due_date || bill.date)
           const b = partyMap[bill.supplier_id]
 
@@ -205,7 +204,7 @@ export function AgingReportPage() {
           creditLimit: 0,
           buckets: partyMap[s.id] || { current: 0, days1_30: 0, days31_60: 0, days61_90: 0, days90_plus: 0, total: 0 }
         }))
-        .filter(r => r.buckets.total > 0.01)
+        .filter(r => r.buckets.total > 0)
         .sort((a, b) => b.buckets.total - a.buckets.total)
 
       const sumTotals = rows.reduce(

@@ -10,7 +10,7 @@ import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { formatCurrency, formatDate } from '@/lib/formatters'
-import { SEED_TRANSPORTERS } from '@/types/transport.types'
+import { SEED_TRANSPORTERS, transporterRegistration } from '@/types/transport.types'
 import type { Transporter, FreightTrip } from '@/types/transport.types'
 
 const LS_KEY = 'dd_transporters_list'
@@ -293,10 +293,10 @@ function TransporterDetailModal({
 
                   <div className="bg-background p-4 rounded-xl border border-outline-variant space-y-3">
                     <div>
-                      <span className="text-xs text-on-surface-variant">GSTIN (Goods & Service Tax)</span>
+                      <span className="text-xs text-on-surface-variant">GST registration · {transporterRegistration(transporter)}</span>
                       <div className="flex items-center justify-between mt-0.5">
                         <span className="text-sm font-mono font-semibold text-on-surface">
-                          {transporter.gstin || '—'}
+                          {transporter.gstin || 'No GSTIN'}
                         </span>
                         {transporter.gstin && (
                           <button
@@ -519,6 +519,7 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
   const [altPhone, setAltPhone] = useState(initial?.alt_phone ?? '')
   const [city, setCity] = useState(initial?.city ?? '')
   const [address, setAddress] = useState(initial?.address ?? '')
+  const [registered, setRegistered] = useState(transporterRegistration(initial ?? undefined) === 'Registered')
   const [gstin, setGstin] = useState(initial?.gstin ?? '')
   const [pan, setPan] = useState(initial?.pan ?? '')
   const [vehicleInput, setVehicleInput] = useState('')
@@ -548,7 +549,7 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
       alt_phone: altPhone.trim() || undefined,
       city: city.trim() || undefined,
       address: address.trim() || undefined,
-      gstin: gstin.trim().toUpperCase() || undefined,
+      gstin: registered ? gstin.trim().toUpperCase() : undefined,
       pan: pan.trim().toUpperCase() || undefined,
       vehicle_numbers: vehicles.length ? vehicles : undefined,
       is_active: isActive,
@@ -559,9 +560,9 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-outline-variant sticky top-0 bg-white z-10">
+        <div className="flex items-center justify-between p-6 border-b border-outline-variant sticky top-0 bg-surface z-10">
           <div>
             <h2 className="text-lg font-bold text-on-surface">
               {isEdit ? 'Edit Transporter' : 'Add New Transporter'}
@@ -575,8 +576,24 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          {/* Row 1 */}
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5">
+          <fieldset>
+            <legend className="mb-2 text-xs font-semibold text-on-surface-variant">GST registration</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(['Registered', 'Unregistered'] as const).map(type => (
+                <label key={type} className={`flex items-center gap-2 px-2 py-3 sm:px-3 rounded-lg border cursor-pointer text-xs sm:text-sm font-semibold ${registered === (type === 'Registered')
+                  ? 'bg-primary/5 border-primary text-primary' : 'border-outline-variant text-on-surface-variant'}`}>
+                  <input type="radio" name="registration" value={type} className="accent-primary"
+                    checked={registered === (type === 'Registered')}
+                    onChange={() => setRegistered(type === 'Registered')} />
+                  {type}
+                </label>
+              ))}
+            </div>
+            {!registered && initial?.gstin && (
+              <p className="mt-2 text-xs text-on-surface-variant">Saving as unregistered will remove the GSTIN.</p>
+            )}
+          </fieldset>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-on-surface-variant mb-1">
@@ -639,19 +656,24 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-on-surface-variant mb-1">GSTIN</label>
-              <input
-                type="text"
-                value={gstin}
-                onChange={e => setGstin(e.target.value)}
-                placeholder="19AABCM1234T1Z2"
-                maxLength={15}
-                className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono uppercase"
-              />
-            </div>
+            {registered && (
+              <label className="text-xs font-semibold text-on-surface-variant">
+                GSTIN <span className="text-red-500">*</span>
+                <input
+                  type="text"
+                  required
+                  value={gstin}
+                  onChange={e => setGstin(e.target.value.trim().toUpperCase())}
+                  placeholder="19AABCM1234T1Z2"
+                  pattern="[0-9A-Z]{15}"
+                  title="Enter a 15-character GSTIN using letters and numbers"
+                  maxLength={15}
+                  className="block mt-1 w-full px-3 py-2 text-sm font-normal bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
+                />
+              </label>
+            )}
 
-            <div>
+            <div className={registered ? '' : 'sm:col-span-2'}>
               <label className="block text-xs font-semibold text-on-surface-variant mb-1">PAN</label>
               <input
                 type="text"
@@ -723,7 +745,7 @@ function FormModal({ initial, onClose, onSave }: FormModalProps) {
               onClick={() => setIsActive((p: boolean) => !p)}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${isActive ? 'bg-green-500' : 'bg-gray-300'}`}
             >
-              <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${isActive ? 'translate-x-6' : 'translate-x-1'}`} />
+              <span className={`inline-block h-4 w-4 transform rounded-full bg-surface shadow transition-transform ${isActive ? 'translate-x-6' : 'translate-x-1'}`} />
             </button>
           </div>
 
@@ -796,6 +818,7 @@ export function TransportersPage() {
   const [transporters, setTransporters] = useState<Transporter[]>(loadTransporters)
   const [trips] = useState<FreightTrip[]>(loadTrips)
   const [search, setSearch] = useState('')
+  const [registrationFilter, setRegistrationFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
   const [showForm, setShowForm] = useState(false)
   const [editTarget, setEditTarget] = useState<Transporter | null>(null)
@@ -829,6 +852,7 @@ export function TransportersPage() {
     
     const matchSearch = nameMatch || cityMatch || gstinMatch || panMatch || phoneMatch || personMatch || vehicleMatch
     if (!matchSearch) return false
+    if (registrationFilter !== 'all' && transporterRegistration(t) !== registrationFilter) return false
     if (statusFilter === 'active') return !!t.is_active
     if (statusFilter === 'inactive') return !t.is_active
     return true
@@ -844,6 +868,9 @@ export function TransportersPage() {
       }
       return [record, ...prev]
     })
+    if (registrationFilter !== 'all' && registrationFilter !== transporterRegistration(record)) {
+      setRegistrationFilter('all')
+    }
     toast.success(editTarget ? 'Transporter updated' : 'Transporter added')
     setShowForm(false)
     setEditTarget(null)
@@ -893,7 +920,7 @@ export function TransportersPage() {
           numericValue={transporters.length}
           icon={Building2}
           color="blue"
-          subtitle="Registered agencies"
+          subtitle="All agencies"
         />
         <KpiCard
           title="Active Transporters"
@@ -925,7 +952,14 @@ export function TransportersPage() {
             className="w-full pl-9 pr-4 py-2.5 text-sm bg-white border border-outline-variant rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary"
           />
         </div>
-        <div className="flex items-center gap-1 bg-white border border-outline-variant rounded-xl p-1">
+        <select aria-label="Filter by GST registration"
+          value={registrationFilter} onChange={e => setRegistrationFilter(e.target.value)}
+          className="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm focus:ring-2 focus:ring-primary/20">
+          <option value="all">All GST statuses</option>
+          <option>Registered</option>
+          <option>Unregistered</option>
+        </select>
+        <div className="flex items-center gap-1 bg-surface border border-outline-variant rounded-xl p-1">
           {(['all', 'active', 'inactive'] as const).map(s => (
             <button
               key={s}
@@ -943,9 +977,9 @@ export function TransportersPage() {
         <EmptyState
           icon={Truck}
           title="No transporters found"
-          description={search ? 'Try a different search term.' : 'Add your first transporter to get started.'}
+          description={transporters.length ? 'Try a different search or filter.' : 'Add your first transporter to get started.'}
           action={
-            !search ? (
+            !transporters.length ? (
               <button
                 onClick={() => { setEditTarget(null); setShowForm(true) }}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary/90"
@@ -987,6 +1021,7 @@ export function TransportersPage() {
                             {t.name}
                             <ArrowUpRight className="h-3 w-3 text-on-surface-variant/40 group-hover:text-primary transition-colors" />
                           </p>
+                          <p className="text-xs font-medium text-primary">{transporterRegistration(t)}</p>
                           {t.contact_person && (
                             <p className="text-xs text-on-surface-variant">{t.contact_person}</p>
                           )}

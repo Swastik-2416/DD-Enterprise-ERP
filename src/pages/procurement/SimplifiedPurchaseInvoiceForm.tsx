@@ -1,3 +1,5 @@
+import type { PurchaseOrderRecord } from '@/components/orders/PurchaseOrderPrintModal'
+import { acceptedLines, type OrderReturn } from '@/lib/purchaseFlow'
 import { useState, useMemo, useEffect, useRef } from 'react'
 import {
   ArrowLeft, Plus, Trash2, Printer, Save,
@@ -44,6 +46,8 @@ interface SimplifiedPurchaseInvoiceFormProps {
   existingInvoiceCount: number
   suppliers: Supplier[]
   items: (Item & { unit?: { symbol: string } })[]
+  order?: PurchaseOrderRecord
+  returned?: OrderReturn
   editingInvoice?: (PurchaseInvoice & { supplier?: Supplier }) | null
   existingLines?: (PurchaseInvoiceLine & { item?: Item & { unit?: { symbol: string } } })[]
   onBack: () => void
@@ -56,7 +60,7 @@ export function SimplifiedPurchaseInvoiceForm({
   existingInvoiceCount,
   suppliers,
   items,
-  editingInvoice,
+  order, returned, editingInvoice,
   existingLines,
   onBack,
   onSuccess,
@@ -86,14 +90,16 @@ export function SimplifiedPurchaseInvoiceForm({
   }, [editingInvoice])
 
   // ─── Vendor State ──────────────────────────────────────────────────────────
-  const [vendorName, setVendorName] = useState(editingInvoice?.supplier?.name || '')
-  const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(editingInvoice?.supplier_id || null)
-  const [address, setAddress] = useState(editingInvoice?.supplier?.address || '')
-  const [contactPerson, setContactPerson] = useState(editingInvoice?.supplier?.contact_person || '')
-  const [phone, setPhone] = useState(editingInvoice?.supplier?.phone || '')
-  const [gstin, setGstin] = useState(editingInvoice?.supplier?.gstin || '')
-  const [shipTo, setShipTo] = useState(initialMeta?.ship_to || 'Factory Site - Beside NH-34, Amdanga')
-  const [placeOfSupply, setPlaceOfSupply] = useState(initialMeta?.place_of_supply || editingInvoice?.supplier?.state || 'West Bengal')
+  const linked = !!(order || editingInvoice?.purchase_order_id)
+  const vendor = editingInvoice?.supplier || order?.supplier
+  const [vendorName, setVendorName] = useState(vendor?.name || order?.supplier_name || '')
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(editingInvoice?.supplier_id || order?.supplier_id || null)
+  const [address, setAddress] = useState(vendor?.address || '')
+  const [contactPerson, setContactPerson] = useState(vendor?.contact_person || '')
+  const [phone, setPhone] = useState(vendor?.phone || '')
+  const [gstin, setGstin] = useState(vendor?.gstin || '')
+  const [shipTo, setShipTo] = useState(initialMeta?.ship_to || order?.delivery_location || 'Factory Site - Beside NH-34, Amdanga')
+  const [placeOfSupply, setPlaceOfSupply] = useState(initialMeta?.place_of_supply || vendor?.state || 'West Bengal')
 
   // Vendor suggestions dropdown
   const [showVendorSuggestions, setShowVendorSuggestions] = useState(false)
@@ -110,12 +116,16 @@ export function SimplifiedPurchaseInvoiceForm({
     d.setDate(d.getDate() + 15)
     return d.toISOString().split('T')[0]
   })
-  const [deliveryMode, setDeliveryMode] = useState(initialMeta?.delivery_mode || 'Road / Lorry')
+  const [deliveryMode, setDeliveryMode] = useState(initialMeta?.delivery_mode || order?.delivery_mode || 'Road / Lorry')
   const [vehicleNo, setVehicleNo] = useState(initialMeta?.vehicle_no || '')
 
   // ─── Discount Mode & Product Lines State ──────────────────────────────────
   const [discountMode, setDiscountMode] = useState<'rs' | 'percent'>('percent')
   const [lines, setLines] = useState<InvoiceFormItemLine[]>(() => {
+    if (order) return acceptedLines(order,returned?.quantities).map(l => ({
+      id:l.id, item_id:l.item_id, name:l.item_name, note:'', barcode:l.item_sku || '',
+      qty:l.qty, uom:l.item_unit, price:l.rate, discount:0, gst_rate:l.gst_rate,
+    }))
     if (existingLines && existingLines.length > 0) {
       return existingLines.map((l, i) => ({
         id: l.id || `line-${i}`,
@@ -127,7 +137,7 @@ export function SimplifiedPurchaseInvoiceForm({
         uom: l.item?.unit?.symbol || 'PCS',
         price: Number(l.rate) || 0,
         discount: 0,
-        gst_rate: Number(l.gst_rate) || 18,
+        gst_rate: Number(l.gst_rate ?? 18),
       }))
     }
     const first = items[0]
@@ -503,6 +513,7 @@ export function SimplifiedPurchaseInvoiceForm({
 
       // 3. Serialize metadata notes
       const notesPayload = JSON.stringify({
+        purchase_order_number: order?.po_number || initialMeta?.purchase_order_number,
         payment_type: paymentType,
         delivery_mode: deliveryMode,
         vehicle_no: vehicleNo,
@@ -537,6 +548,8 @@ export function SimplifiedPurchaseInvoiceForm({
             updated_at: new Date().toISOString(),
           })
           .eq('id', editingInvoice.id)
+          .eq('updated_at',editingInvoice.updated_at)
+          .in('status',['draft','submitted'])
           .select(`*, supplier:suppliers(*)`)
           .single()
 
@@ -554,6 +567,7 @@ export function SimplifiedPurchaseInvoiceForm({
           .insert({
             company_id: companyId,
             invoice_number: invoiceNumber.trim(),
+            ...(order && {purchase_order_id:order.id, order_return_revision:returned?.revision}),
             supplier_invoice_number: supplierInvoiceNumber.trim() || null,
             supplier_id: finalSupplierId,
             date: date,
@@ -648,6 +662,7 @@ export function SimplifiedPurchaseInvoiceForm({
           <div>
             <h1 className="text-xl sm:text-2xl font-heading font-bold text-on-surface">
               {editingInvoice ? 'Edit Purchase Invoice' : 'Create Purchase Invoice'}
+              {order && <span className="text-sm ml-2">{order.po_number}</span>}
             </h1>
             <p className="text-xs text-outline mt-0.5">
               Simplified manual purchase entry — update vendor details, custom items, taxes & discounts freely
@@ -692,7 +707,7 @@ export function SimplifiedPurchaseInvoiceForm({
                 ref={vendorInputRef}
                 type="text"
                 placeholder="Enter or select vendor name..."
-                value={vendorName}
+                disabled={linked} value={vendorName}
                 onChange={e => {
                   setVendorName(e.target.value)
                   setSelectedSupplierId(null)
@@ -997,7 +1012,7 @@ export function SimplifiedPurchaseInvoiceForm({
 
             <button
               type="button"
-              onClick={handleAddLine}
+              hidden={linked} onClick={handleAddLine}
               className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-primary text-white hover:bg-primary/90 flex items-center gap-1 shadow-xs transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -1052,7 +1067,7 @@ export function SimplifiedPurchaseInvoiceForm({
                           type="text"
                           list={`items-list-${idx}`}
                           placeholder="Enter product or charge name..."
-                          value={line.name}
+                          readOnly={linked} value={line.name}
                           onChange={e => handleLineChange(idx, 'name', e.target.value)}
                           className="w-full px-2.5 py-1.5 text-xs font-semibold bg-surface border border-outline-variant rounded-lg focus:ring-1 focus:ring-primary focus:border-primary"
                         />
@@ -1078,7 +1093,7 @@ export function SimplifiedPurchaseInvoiceForm({
                       <input
                         type="text"
                         placeholder="Barcode / SKU"
-                        value={line.barcode}
+                        readOnly={linked} value={line.barcode}
                         onChange={e => handleLineChange(idx, 'barcode', e.target.value)}
                         className="w-full px-2 py-1.5 text-xs font-mono bg-surface border border-outline-variant rounded-lg focus:ring-1 focus:ring-primary"
                       />
@@ -1091,7 +1106,7 @@ export function SimplifiedPurchaseInvoiceForm({
                         step="any"
                         min="0.001"
                         placeholder="Qty"
-                        value={line.qty}
+                        readOnly={linked} value={line.qty}
                         onChange={e =>
                           handleLineChange(
                             idx,
@@ -1109,7 +1124,7 @@ export function SimplifiedPurchaseInvoiceForm({
                         type="text"
                         list={`uom-list-${idx}`}
                         placeholder="UOM"
-                        value={line.uom}
+                        readOnly={linked} value={line.uom}
                         onChange={e => handleLineChange(idx, 'uom', e.target.value.toUpperCase())}
                         className="w-full px-1.5 py-1.5 text-xs text-center font-mono uppercase bg-surface border border-outline-variant rounded-lg focus:ring-1 focus:ring-primary"
                       />
@@ -1185,7 +1200,7 @@ export function SimplifiedPurchaseInvoiceForm({
                     <td className="py-2 px-2 text-center">
                       <button
                         type="button"
-                        onClick={() => handleRemoveLine(idx)}
+                        hidden={linked} onClick={() => handleRemoveLine(idx)}
                         disabled={lines.length === 1}
                         className="p-1.5 text-outline hover:text-red-600 disabled:opacity-30 rounded-lg hover:bg-red-50 transition-colors"
                         title="Remove row"

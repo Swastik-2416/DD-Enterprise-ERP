@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -438,6 +439,9 @@ export function PurchaseOrdersPage() {
                           <Eye className="h-4 w-4" />
                         </button>
 
+                        {isManager && ['approved','posted'].includes(order.status) && !order.id.startsWith('po-seed-') && (
+                          <Link className="doc-action" to={'/procurement/returns?order=' + encodeURIComponent(order.id)}>Return / Invoice</Link>
+                        )}
                         {/* Approval workflow buttons */}
                         {order.status === 'draft' && (
                           <button
@@ -854,6 +858,7 @@ function PurchaseOrderFormModal({
                 className="w-full px-3 py-2 text-sm border border-outline-variant rounded-lg bg-surface focus:outline-hidden focus:ring-2 focus:ring-primary"
               >
                 <option value="Road / Lorry Freight">Road / Lorry Freight</option>
+                <option value="Hand Delivery">Hand Delivery</option>
                 <option value="Dump Truck / Dumper">Dump Truck / Dumper</option>
                 <option value="Supplier Arranged Transport">Supplier Arranged Transport</option>
                 <option value="Ex-Factory / Self Pickup">Ex-Factory / Self Pickup</option>

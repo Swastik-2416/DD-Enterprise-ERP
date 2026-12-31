@@ -44,3 +44,20 @@ test('fulfilled lines never default back to ordered quantities', async () => {
   assert.equal(reconcile(order,[full]).status,'fulfilled')
   assert.deepEqual(dispatchLines(order,[full],[]),[])
 })
+
+test('challan returns reduce invoice capacity before reservations and cancelled bills unlock edits', async () => {
+  const {invoiceDependency} = await import('../src/lib/workflows.ts')
+  const returned = {...dc,prebill_return:{quantities:{a:2}}}
+  const bill = {invoice_number:'INV-5',status:'draft',allocations:[{key:'dc:a',qty:3}]}
+  assert.equal(available(returned,[bill])[0].qty,1)
+  assert.equal(invoiceDependency(dc.id,[bill]),'INV-5')
+  assert.equal(invoiceDependency(dc.id,[{...bill,status:'cancelled'}]),undefined)
+  assert.deepEqual(available({...dc,prebill_return:{quantities:{a:6}}},[]),[])
+})
+
+test('a typed invoice reference stays locked until its cancellation is confirmed',()=>{
+  const linked = {...dc,invoice_ref:'INV-A'}
+  assert.equal(available(linked,[]).length,0)
+  assert.equal(available(linked,[{invoice_number:'INV-A',status:'posted'}]).length,0)
+  assert.equal(available(linked,[{invoice_number:'INV-A',status:'cancelled'}])[0].qty,6)
+})

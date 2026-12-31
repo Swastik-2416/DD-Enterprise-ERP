@@ -41,7 +41,7 @@ export function SalesOrdersPage() {
   const companyId = user?.company_id || ''
 
   const sales = useSalesDocuments()
-  const {orders} = sales
+  const {orders,quotes,proformas,challans} = sales
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
 
@@ -373,7 +373,9 @@ export function SalesOrdersPage() {
   // Delete Order
   const handleDeleteOrder = async (id:string,num:string) => {
     const order = orders.find(o => o.id === id)
-    if (order && confirm(`Archive sales order ${num}?`) && await sales.save({...order,_archive:true})) {
+    const quote = quotes.find(q => q.quote_number === order?.quote_ref && q.status === 'converted')
+    if (order && confirm(`Archive sales order ${num}?`) && await sales.save({...order,_archive:true},
+      ...(quote ? [{...quote,status:'accepted' as const}] : []))) {
       toast.success('Order archived')
     }
   }
@@ -556,6 +558,8 @@ export function SalesOrdersPage() {
               </thead>
               <tbody className="divide-y divide-outline-variant/60">
                 {filteredOrders.map(order => {
+                  const pi = proformas.find(p => p.order_id === order.id)
+                  const child = pi?.invoice_number || challans.find(c => c.source_id === order.id || c.order_ref === order.order_number)?.challan_number
                   return (
                     <tr key={order.id} className="hover:bg-surface-variant/20 transition-colors">
                       {/* Order & Date */}
@@ -615,7 +619,7 @@ export function SalesOrdersPage() {
                             <div className="mt-1 flex items-center gap-1.5">
                               <span className="text-[10px] text-outline">Production:</span>
                               <select
-                                value={line.production_status}
+                                disabled={!!child} value={line.production_status}
                                 onChange={(e) => handleUpdateLineProdStatus(order.id, line.id, e.target.value as any)}
                                 className={`text-[11px] font-medium rounded px-1.5 py-0.5 border cursor-pointer ${
                                   line.production_status === 'ready'
@@ -655,7 +659,7 @@ export function SalesOrdersPage() {
                         <div className="flex items-center justify-end gap-1 text-emerald-700 font-semibold text-xs">
                           <span>Adv: ₹{order.advance_received.toLocaleString('en-IN')}</span>
                           <button
-                            onClick={() => handleOpenAdvanceModal(order)}
+                            disabled={!!child} onClick={() => handleOpenAdvanceModal(order)}
                             title="Edit Advance Received"
                             className="p-1 hover:bg-emerald-100 rounded text-emerald-800 transition-colors"
                           >
@@ -677,7 +681,7 @@ export function SalesOrdersPage() {
                         <div className="flex flex-col items-center gap-1">
                           {renderStatusBadge(order.status)}
                           <select
-                            disabled={order.total_dispatched_qty > 0} value={order.status}
+                            disabled={!!child} value={order.status}
                             onChange={(e) => handleUpdateStatus(order.id, e.target.value as any)}
                             className="text-[10px] text-outline bg-surface border border-outline-variant rounded px-1 py-0.5 mt-1 cursor-pointer focus:outline-hidden"
                           >
@@ -704,9 +708,12 @@ export function SalesOrdersPage() {
                             <Printer className="h-4 w-4" />
                           </button>
 
+                          {child && <span className="text-xs text-outline">Remove {child} first to edit or delete</span>}
+                          {!child && order.status !== 'cancelled' && <button className="doc-action"
+                            onClick={() => navigate('/sales/proforma?order=' + encodeURIComponent(order.id))}>Proforma</button>}
                           {/* Create Delivery Challan */}
                           <button
-                            disabled={order.status === 'cancelled' || !order.lines.some(l => l.pending_qty > 0)}
+                            hidden={!!pi} disabled={order.status === 'cancelled' || !order.lines.some(l => l.pending_qty > 0)}
                             onClick={() => handleCreateDeliveryChallan(order)}
                             title="Dispatch via Delivery Challan"
                             className="p-1.5 text-outline hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors"
@@ -716,7 +723,7 @@ export function SalesOrdersPage() {
 
                           {/* Edit */}
                           <button
-                            disabled={order.total_dispatched_qty > 0} onClick={() => handleEditOrder(order)}
+                            disabled={!!child} onClick={() => handleEditOrder(order)}
                             title="Edit Order"
                             className="p-1.5 text-outline hover:text-on-surface hover:bg-surface-variant rounded-md transition-colors"
                           >
@@ -725,7 +732,7 @@ export function SalesOrdersPage() {
 
                           {/* Delete */}
                           <button
-                            disabled={order.total_dispatched_qty > 0} onClick={() => handleDeleteOrder(order.id, order.order_number)}
+                            disabled={!!child} onClick={() => handleDeleteOrder(order.id, order.order_number)}
                             title="Delete Order"
                             className="p-1.5 text-outline hover:text-error hover:bg-error/10 rounded-md transition-colors"
                           >
@@ -989,7 +996,7 @@ export function SalesOrdersPage() {
                   <input
                     type="text"
                     placeholder="e.g. QT-2425-0001"
-                    value={formQuoteRef}
+                    readOnly={!!editingOrder?.quote_ref} value={formQuoteRef}
                     onChange={e => setFormQuoteRef(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-outline-variant rounded-lg bg-surface focus:outline-hidden focus:ring-2 focus:ring-primary font-mono"
                   />
@@ -1002,10 +1009,17 @@ export function SalesOrdersPage() {
                   <input
                     type="text"
                     placeholder="e.g. Road / Lorry Freight (Multiple Trips)"
+                    list="dispatch-modes"
                     value={formDispatchMode}
                     onChange={e => setFormDispatchMode(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-outline-variant rounded-lg bg-surface focus:outline-hidden focus:ring-2 focus:ring-primary"
                   />
+                  <datalist id="dispatch-modes">
+                    <option value="Hand Delivery" />
+                    <option value="Road / Lorry Freight (Multiple Trips)" />
+                    <option value="Factory Arranged Transport" />
+                    <option value="Ex-Factory / Buyer Scope" />
+                  </datalist>
                 </div>
 
                 <div>

@@ -1,3 +1,4 @@
+import type { ProformaRecord } from '@/types/proforma'
 import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -8,13 +9,14 @@ import type { DeliveryChallanRecord, VehicleEntry } from '@/types/transport.type
 import { operations, supabase } from './supabase'
 import { reference, reconcile } from './workflows'
 
-type SalesDocument = QuotationRecord | SalesOrderRecord | DeliveryChallanRecord
+type SalesDocument = ProformaRecord | QuotationRecord | SalesOrderRecord | DeliveryChallanRecord
 type Row = { document: SalesDocument; revision: number; archived: boolean }
 type Change = SalesDocument & { _archive?: boolean }
-const numberOf = (d: SalesDocument) => 'challan_number' in d ? d.challan_number : reference(d)
+const numberOf = (d: SalesDocument) => 'invoice_number' in d ? d.invoice_number : 'challan_number' in d ? d.challan_number : reference(d)
 
 function normalizeChallanRecord(c: any): DeliveryChallanRecord {
-  const vehicles: VehicleEntry[] = c.vehicles && c.vehicles.length > 0
+  const handDelivery = c.dispatch_mode === 'hand_delivery'
+  const vehicles: VehicleEntry[] = handDelivery ? [] : c.vehicles && c.vehicles.length > 0
     ? c.vehicles
     : [
         {
@@ -35,7 +37,7 @@ function normalizeChallanRecord(c: any): DeliveryChallanRecord {
   return {
     ...c,
     status: c.status === 'pending' ? 'draft' : c.status,
-    dispatch_mode: isMulti ? 'multi_vehicle' : 'single',
+    dispatch_mode: handDelivery ? 'hand_delivery' : isMulti ? 'multi_vehicle' : 'single',
     vehicles,
     place_of_supply: c.place_of_supply || '19 - West Bengal',
     challan_type: c.challan_type || (isMulti ? 'batch_dispatch_skd_ckd' : 'taxable_goods_movement'),
@@ -95,6 +97,7 @@ export function useSalesDocuments() {
   const registers = useMemo(() => {
     const quotes: QuotationRecord[] = []
     const orders: SalesOrderRecord[] = []
+    const proformas: ProformaRecord[] = []
     const challans: DeliveryChallanRecord[] = []
     const numbers = new Set<string>()
     for (const row of query.data ?? []) {
@@ -103,16 +106,22 @@ export function useSalesDocuments() {
       const d = {...row.document, _revision:row.revision}
       if ('quote_number' in d) quotes.push(d)
       else if ('order_number' in d) orders.push(d)
+      else if ('invoice_number' in d) proformas.push(d)
       else challans.push(d)
     }
     const newest = (a:SalesDocument,b:SalesDocument) => (b.created_at ?? b.date ?? '').localeCompare(a.created_at ?? a.date ?? '')
     quotes.sort(newest)
     orders.sort(newest)
     challans.sort(newest)
-    return {quotes,orders:orders.map(o => reconcile(o,challans)),challans,numbers}
+    proformas.sort(newest)
+    const orderDispatches = challans.map(c => {
+      const pi = proformas.find(p => p.id === c.source_id)
+      return pi?.order_id ? {...c,source_id:pi.order_id} : c
+    })
+    return {quotes, proformas, orders:orders.map(o => reconcile(o,orderDispatches)),challans,numbers}
   },[query.data])
 
-  function nextNumber(prefix: 'QT'|'SO'|'DC') {
+  function nextNumber(prefix: 'QT'|'SO'|'DC'|'PI') {
     const today = new Date()
     const start = today.getFullYear() - (today.getMonth() < 3 ? 1 : 0)
     const base = prefix + '-' + String(start).slice(-2) + String(start+1).slice(-2) + '-'
@@ -176,7 +185,7 @@ export function SalesSync({sales}: {sales:ReturnType<typeof useSalesDocuments>})
         {pending.map(d => <li key={d.id}><label className="inline-flex items-center gap-2 py-1">
           <input type="checkbox" disabled={conflicts.includes(d) || sales.saving} checked={ready.includes(d)}
             onChange={e => setExcluded(e.target.checked ? excluded.filter(id => id !== d.id) : [...excluded,d.id])}/>
-          {numberOf(d)} · {d.customer_name} · {d.date}</label>
+          {numberOf(d)} · {'customer_name' in d ? d.customer_name : d.customer.name} · {d.date}</label>
           {conflicts.includes(d) && <strong> · Number already in use. Kept locally.</strong>}</li>)}
       </ul>
       {!!ready.length && <button className="doc-action" disabled={sales.saving} onClick={async () => {

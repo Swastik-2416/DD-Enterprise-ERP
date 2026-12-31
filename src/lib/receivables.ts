@@ -1,4 +1,4 @@
-type Sale = { total_amount: number; credited_amount?: number; paid_amount: number }
+type Sale = { total_amount: number; credited_amount?: number; paid_amount?: number }
 
 export function netSale(invoice: Sale) {
   return Number(invoice.total_amount) - Number(invoice.credited_amount || 0)

@@ -49,6 +49,7 @@ export function PurchaseRegisterPage() {
           supplier:suppliers(id, name, gstin, city)
         `)
         .eq('company_id', companyId)
+        .neq('status','cancelled')
         .order('date', { ascending: false })
       if (error) throw error
       return (data || []) as PurchaseWithSupplier[]

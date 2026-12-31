@@ -18,14 +18,18 @@ export function StatusBadge({ status }: { status: DocumentStatus }) {
   )
 }
 
-export function StockBadge({ qty, min }: { qty: number; min: number }) {
+export function stockStatus(qty: number, min: number) {
   const pct = min > 0 ? qty / min : 1
-  const cls = pct < 0.5
+  return pct < 0.5 ? 'Critical' : pct < 1 ? 'Low' : 'OK'
+}
+
+export function StockBadge({ qty, min }: { qty: number; min: number }) {
+  const label = stockStatus(qty, min)
+  const cls = label === 'Critical'
     ? 'bg-red-100 text-on-error-container'
-    : pct < 1
+    : label === 'Low'
       ? 'bg-yellow-100 text-yellow-700'
       : 'bg-green-100 text-green-700'
-  const label = pct < 0.5 ? 'Critical' : pct < 1 ? 'Low' : 'OK'
   return (
     <span className={cn('inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium', cls)}>
       {label}

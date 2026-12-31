@@ -154,6 +154,8 @@ export interface Customer {
 }
 
 export interface PurchaseInvoice {
+  purchase_order_id?: string | null
+  paid_amount?: number
   id: string
   company_id: string
   invoice_number: string
@@ -189,6 +191,10 @@ export interface PurchaseInvoiceLine {
 }
 
 export interface Invoice {
+  billing_name?: string
+  billing_address?: string
+  shipping_address?: string
+  consignee_name?: string
   id: string
   company_id: string
   invoice_number: string
@@ -212,6 +218,7 @@ export interface Invoice {
 }
 
 export interface InvoiceLine {
+  source_key?: string
   id: string
   invoice_id: string
   item_id: string
@@ -227,6 +234,7 @@ export interface InvoiceLine {
 }
 
 export interface Payment {
+  purchase_invoice_id?: string | null
   id: string
   company_id: string
   payment_number: string

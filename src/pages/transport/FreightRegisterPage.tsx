@@ -15,6 +15,7 @@ import { formatCurrency, formatDate, toInputDate } from '@/lib/formatters'
 import {
   type FreightTrip,
   type Transporter,
+  transporterRegistration,
   SEED_TRANSPORTERS,
 } from '@/types/transport.types'
 
@@ -766,7 +767,7 @@ function FreightTripFormModal({ existingTrip, existingTrips, onSave, onClose }: 
               >
                 {loadStoredTransporters().filter(t => t.is_active).map(t => (
                   <option key={t.id} value={t.name}>
-                    {t.name} {t.city ? `(${t.city})` : ''}
+                    {t.name} {t.city ? `(${t.city})` : ''} · {transporterRegistration(t)}
                   </option>
                 ))}
                 <option value="Direct / Self Vehicle">Direct / Factory Vehicle</option>

@@ -1,6 +1,10 @@
+import type { ProformaRecord, ProformaCustomer, ProformaLine } from '@/types/proforma'
+import { useSalesDocuments } from '@/lib/salesDocuments'
+import { quotationAddress, invoiceDependency } from '@/lib/workflows'
 import { useInvoices } from './InvoicesPage'
 import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import type { SalesOrderRecord } from '@/types/sales.types'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   FileText, Plus, Search, Eye, Filter, Printer,
@@ -20,29 +24,6 @@ import type { Invoice, InvoiceLine, Customer, Item, DocumentStatus } from '@/typ
 
 const LS_PROFORMA_KEY = 'dd_proforma_invoices'
 
-type ProformaCustomer = Pick<Customer,'id'|'company_id'|'name'|'gstin'|'phone'|'address'|'city'|'state'|'is_active'|'credit_limit'|'created_at'> & {
-  pincode?: string | null; credit_days?: number; updated_at?: string
-}
-type ProformaLine = Omit<InvoiceLine,'item'> & {
-  igst_amount?:number
-  item?: Omit<Partial<Item>,'unit'> & {
-    unit?: {id:string;symbol:string}; cost_price?:number; reorder_level?:number; updated_at?:string
-  }
-}
-interface ProformaRecord extends Omit<Invoice,'customer'|'status'|'created_by'> {
-  customer: ProformaCustomer
-  status: DocumentStatus | 'converted'
-  created_by: string | null
-  igst_amount?: number
-  lines?: ProformaLine[]
-  project_name?: string
-  payment_terms?: string
-  freight_terms?: string
-  billing_address?: string
-  shipping_address?: string
-  consignee_name?: string
-}
-
 interface FormLine {
   id: string
   item_id: string
@@ -53,238 +34,13 @@ interface FormLine {
   gst_rate: number
 }
 
-// ─── Initial Seed Data ────────────────────────────────────────────────────────
-
-const SEED_PROFORMAS: ProformaRecord[] = [
-  {
-    id: 'pi-seed-1',
-    company_id: 'default',
-    invoice_number: 'PI-2425-0041',
-    type: 'proforma',
-    customer_id: 'cust-metro',
-    customer: {
-      id: 'cust-metro',
-      company_id: 'default',
-      name: 'Metro Highway Infrastructure Ltd',
-      gstin: '19AAACM4512A1ZX',
-      phone: '9830112233',
-      address: 'Plot 45, Salt Lake Sector V',
-      city: 'Kolkata',
-      state: 'West Bengal',
-      pincode: '700091',
-      is_active: true,
-      credit_days: 0,
-      credit_limit: 0,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    date: '2026-11-20',
-    due_date: '2026-12-05',
-    taxable_amount: 180000,
-    cgst_amount: 16200,
-    sgst_amount: 16200,
-    igst_amount: 0,
-    total_amount: 212400,
-    paid_amount: 0,
-    status: 'submitted',
-    notes: '100% advance against Proforma Invoice prior to factory batch loading. Delivery within 4 days of advance credit.',
-    project_name: 'Barasat Flyover Ramp Pier-4',
-    payment_terms: '100% Advance Payment',
-    freight_terms: 'Extra at actuals',
-    created_by: null,
-    approved_by: null,
-    created_at: '2026-11-20T10:00:00Z',
-    updated_at: '2026-11-20T10:00:00Z',
-    lines: [
-      {
-        id: 'pil-1-1',
-        invoice_id: 'pi-seed-1',
-        item_id: 'item-1',
-        description: 'M-40 Grade Heavy Duty Paver Block 80mm (Grey)',
-        qty: 3600,
-        rate: 50,
-        gst_rate: 18,
-        taxable_amount: 180000,
-        cgst_amount: 16200,
-        sgst_amount: 16200,
-        igst_amount: 0,
-        line_total: 212400,
-        item: {
-          id: 'item-1',
-          company_id: 'default',
-          name: 'M-40 Heavy Duty Paver 80mm',
-          sku: 'PB-80-M40-GRY',
-          type: 'finished_good',
-          is_active: true,
-          selling_rate: 50,
-          cost_price: 36,
-          gst_rate: 18,
-          hsn_code: '68101990',
-          reorder_level: 500,
-          created_at: '',
-          updated_at: '',
-          unit: { id: 'u-1', symbol: 'Sq.Ft' }
-        }
-      }
-    ]
-  },
-  {
-    id: 'pi-seed-2',
-    company_id: 'default',
-    invoice_number: 'PI-2425-0042',
-    type: 'proforma',
-    customer_id: 'cust-bengal',
-    customer: {
-      id: 'cust-bengal',
-      company_id: 'default',
-      name: 'Bengal Urban Projects Pvt Ltd',
-      gstin: '19AABCB8819Q1ZP',
-      phone: '9836004455',
-      address: 'City Centre 2, Rajarhat',
-      city: 'Kolkata',
-      state: 'West Bengal',
-      pincode: '700136',
-      is_active: true,
-      credit_days: 0,
-      credit_limit: 0,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    date: '2026-11-22',
-    due_date: '2026-12-07',
-    taxable_amount: 95000,
-    cgst_amount: 8550,
-    sgst_amount: 8550,
-    igst_amount: 0,
-    total_amount: 112100,
-    paid_amount: 0,
-    status: 'approved',
-    notes: 'Commercial estimate approved by project manager. Advance payment of ₹50,000 committed.',
-    project_name: 'New Town Commercial Complex Walkway',
-    payment_terms: '50% Advance booking, 50% prior to dispatch',
-    freight_terms: 'Included in rate',
-    created_by: null,
-    approved_by: null,
-    created_at: '2026-11-22T11:30:00Z',
-    updated_at: '2026-11-22T11:30:00Z',
-    lines: [
-      {
-        id: 'pil-2-1',
-        invoice_id: 'pi-seed-2',
-        item_id: 'item-2',
-        description: 'M-30 Zig-Zag Interlocking Paver Block 60mm (Red/Yellow)',
-        qty: 2500,
-        rate: 38,
-        gst_rate: 18,
-        taxable_amount: 95000,
-        cgst_amount: 8550,
-        sgst_amount: 8550,
-        igst_amount: 0,
-        line_total: 112100,
-        item: {
-          id: 'item-2',
-          company_id: 'default',
-          name: 'M-30 Zig-Zag Paver 60mm',
-          sku: 'PB-60-M30-ZIG',
-          type: 'finished_good',
-          is_active: true,
-          selling_rate: 38,
-          cost_price: 26,
-          gst_rate: 18,
-          hsn_code: '68101990',
-          reorder_level: 500,
-          created_at: '',
-          updated_at: '',
-          unit: { id: 'u-1', symbol: 'Sq.Ft' }
-        }
-      }
-    ]
-  },
-  {
-    id: 'pi-seed-3',
-    company_id: 'default',
-    invoice_number: 'PI-2425-0038',
-    type: 'proforma',
-    customer_id: 'cust-durgapur',
-    customer: {
-      id: 'cust-durgapur',
-      company_id: 'default',
-      name: 'Durgapur Industrial Builders',
-      gstin: '19AADCD9981K1Z2',
-      phone: '9434012345',
-      address: 'Muchipara GT Road Industrial Estate',
-      city: 'Durgapur',
-      state: 'West Bengal',
-      pincode: '713212',
-      is_active: true,
-      credit_days: 0,
-      credit_limit: 0,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    date: '2026-11-15',
-    due_date: '2026-11-30',
-    taxable_amount: 320000,
-    cgst_amount: 28800,
-    sgst_amount: 28800,
-    igst_amount: 0,
-    total_amount: 377600,
-    paid_amount: 377600,
-    status: 'converted',
-    notes: 'Advance received via RTGS (Ref: UTR2026111877). Converted to Tax Invoice INV-2425-0109.',
-    project_name: 'Warehouse Logistics Paving Zone C',
-    payment_terms: '100% Advance Received',
-    freight_terms: 'Extra at actuals',
-    created_by: null,
-    approved_by: null,
-    created_at: '2026-11-15T09:15:00Z',
-    updated_at: '2026-11-18T16:00:00Z',
-    lines: [
-      {
-        id: 'pil-3-1',
-        invoice_id: 'pi-seed-3',
-        item_id: 'item-3',
-        description: 'M-50 Industrial Grade Paver 100mm for Heavy Vehicle Yard',
-        qty: 4000,
-        rate: 80,
-        gst_rate: 18,
-        taxable_amount: 320000,
-        cgst_amount: 28800,
-        sgst_amount: 28800,
-        igst_amount: 0,
-        line_total: 377600,
-        item: {
-          id: 'item-3',
-          company_id: 'default',
-          name: 'M-50 Industrial Paver 100mm',
-          sku: 'PB-100-M50-IND',
-          type: 'finished_good',
-          is_active: true,
-          selling_rate: 80,
-          cost_price: 58,
-          gst_rate: 18,
-          hsn_code: '68101990',
-          reorder_level: 200,
-          created_at: '',
-          updated_at: '',
-          unit: { id: 'u-1', symbol: 'Sq.Ft' }
-        }
-      }
-    ]
-  }
-]
-
+// Keep previously saved browser records accessible without generating sample invoices.
 function getStoredProformas(): ProformaRecord[] {
   try {
-    const raw = localStorage.getItem(LS_PROFORMA_KEY)
-    if (!raw) {
-      localStorage.setItem(LS_PROFORMA_KEY, JSON.stringify(SEED_PROFORMAS))
-      return SEED_PROFORMAS
-    }
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : SEED_PROFORMAS
+    const parsed = JSON.parse(localStorage.getItem(LS_PROFORMA_KEY) || '[]')
+    return Array.isArray(parsed) ? parsed : []
   } catch {
-    return SEED_PROFORMAS
+    return []
   }
 }
 
@@ -304,6 +60,12 @@ export function ProformaInvoicesPage() {
   const companyId = user?.company_id || ''
   const queryClient = useQueryClient()
 
+  const sales = useSalesDocuments()
+  const [params,setParams] = useSearchParams()
+  const order = sales.orders.find(o => o.id === params.get('order'))
+  const quote = sales.quotes.find(q => q.quote_number === order?.quote_ref)
+  const [editing,setEditing] = useState<ProformaRecord | null>(null)
+  const closeForm = () => { setEditing(null); setShowCreateModal(false); setParams({}, {replace:true}) }
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [selectedProforma, setSelectedProforma] = useState<ProformaRecord | null>(null)
@@ -337,14 +99,20 @@ export function ProformaInvoicesPage() {
   })
 
   // Merged proformas: DB proformas + Local storage proformas (avoiding duplicates)
-  const {data:bills = []} = useInvoices(companyId)
+  const {data:bills = [],isSuccess:loaded} = useInvoices(companyId)
   const proformas = useMemo(() => {
     const ids = new Set(dbProformas?.map(p => p.id))
-    const all = [...(dbProformas ?? []), ...localProformas.filter(p => !ids.has(p.id))]
+    const all = [...sales.proformas,...(dbProformas ?? []), ...localProformas.filter(p => !ids.has(p.id) && !p.id.startsWith('pi-seed-') && [companyId,'default'].includes(p.company_id))]
     return all.map(p => bills.some(b => b.status !== 'cancelled' && b.allocations?.some(a => a.key.startsWith(p.id + ':')))
       ? {...p,status:'converted' as const} : p)
-  }, [dbProformas, localProformas,bills])
+  }, [sales.proformas, dbProformas, localProformas,bills,companyId])
 
+  const blocker = (pi: ProformaRecord) => invoiceDependency(pi.id,bills)
+    || sales.challans.find(c => c.source_id === pi.id || c.order_ref === pi.invoice_number)?.challan_number
+  const synced = (pi: ProformaRecord) => sales.proformas.some(p => p.id === pi.id)
+  const canEdit = (pi: ProformaRecord) => loaded && !!sales.rows && !blocker(pi) && pi.status !== 'converted'
+  const orderReady = order && order.status !== 'cancelled' && !sales.proformas.some(p => p.order_id === order.id)
+    && !sales.challans.some(c => c.source_id === order.id || c.order_ref === order.order_number)
   // Customers Query
   const { data: customers = [] } = useQuery({
     queryKey: ['customers_list', companyId],
@@ -416,6 +184,8 @@ export function ProformaInvoicesPage() {
   // Status update handler
   const handleUpdateStatus = async (id: string, newStatus: DocumentStatus) => {
     if (!isManager && (newStatus === 'approved' || newStatus === 'posted')) return
+    const current = sales.proformas.find(p => p.id === id)
+    if (current && !await sales.save({...current,status:newStatus})) return
     // Update local state
     const updated = localProformas.map(p => p.id === id ? { ...p, status: newStatus } : p)
     setLocalProformas(updated)
@@ -437,6 +207,8 @@ export function ProformaInvoicesPage() {
   const handleDeleteProforma = async (id: string, number: string) => {
     if (!window.confirm(`Are you sure you want to delete Proforma Invoice ${number}?`)) return
 
+    const current = sales.proformas.find(p => p.id === id)
+    if (current && !await sales.save({...current,_archive:true})) return
     const updated = localProformas.filter(p => p.id !== id)
     setLocalProformas(updated)
     saveStoredProformas(updated)
@@ -467,6 +239,10 @@ export function ProformaInvoicesPage() {
         invoice_number: taxInvoiceNumber,
         type: 'gst' as const,
         customer_id: proforma.customer_id,
+        billing_name: proforma.billing_name,
+        billing_address: proforma.billing_address || proforma.customer.address,
+        shipping_address: proforma.shipping_address,
+        consignee_name: proforma.consignee_name,
         date: new Date().toISOString().split('T')[0],
         due_date: proforma.due_date,
         taxable_amount: proforma.taxable_amount,
@@ -704,7 +480,7 @@ export function ProformaInvoicesPage() {
 
                     {/* Actions */}
                     <td className="py-3.5 px-4 text-center" onClick={e => e.stopPropagation()}>
-                      <div className="flex items-center justify-center gap-1.5">
+                      <div className="flex flex-wrap min-w-40 max-w-60 items-center justify-center gap-1.5">
                         <button
                           onClick={() => setSelectedProforma(pi)}
                           title="View Details"
@@ -719,7 +495,11 @@ export function ProformaInvoicesPage() {
                         >
                           <Printer className="h-4 w-4" />
                         </button>
-                        {pi.status !== 'converted' && pi.status !== 'cancelled' && (
+                        {synced(pi) && pi.status !== 'cancelled' && pi.status !== 'converted' && (
+                          <button className="doc-action" onClick={() => navigate('/sales/delivery-challans?from=' + encodeURIComponent(pi.id))}>Challan</button>
+                        )}
+                        {blocker(pi) && <span className="text-xs text-outline">Remove {blocker(pi)} first to edit or delete</span>}
+                        {canEdit(pi) && pi.status !== 'cancelled' && (
                           <button
                             onClick={() => handleConvertToTaxInvoice(pi)}
                             title="Convert to Tax Invoice"
@@ -729,7 +509,8 @@ export function ProformaInvoicesPage() {
                             Tax Inv
                           </button>
                         )}
-                        <button
+                        <button className="doc-action" disabled={!canEdit(pi)} onClick={() => setEditing(pi)}>Edit</button>
+                        <button disabled={!canEdit(pi)}
                           onClick={() => handleDeleteProforma(pi.id, pi.invoice_number)}
                           title="Delete Proforma"
                           className="p-1.5 text-outline hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
@@ -888,14 +669,14 @@ export function ProformaInvoicesPage() {
               <div className="flex items-center gap-2">
                 <label className="text-xs text-outline font-semibold">Status:</label>
                 <select
-                  value={selectedProforma.status}
+                  disabled={!canEdit(selectedProforma)} value={selectedProforma.status}
                   onChange={e => handleUpdateStatus(selectedProforma.id, e.target.value as DocumentStatus)}
                   className="text-xs font-bold py-1.5 px-3 rounded-lg border border-outline-variant bg-surface text-on-surface"
                 >
                   <option value="draft">Draft</option>
                   <option value="submitted">Sent / Submitted</option>
                   {isManager && <option value="approved">Approved</option>}
-                  <option value="converted">Converted</option>
+                  <option disabled value="converted">Converted</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
               </div>
@@ -911,7 +692,7 @@ export function ProformaInvoicesPage() {
                   <Printer className="h-4 w-4" />
                   Print Proforma
                 </button>
-                {selectedProforma.status !== 'converted' && selectedProforma.status !== 'cancelled' && (
+                {canEdit(selectedProforma) && selectedProforma.status !== 'cancelled' && (
                   <button
                     onClick={() => {
                       handleConvertToTaxInvoice(selectedProforma)
@@ -929,19 +710,32 @@ export function ProformaInvoicesPage() {
         </div>
       )}
 
-      {/* Create Proforma Modal */}
-      {showCreateModal && (
+      {sales.notice}
+      {params.has('order') && sales.rows && !orderReady && <p role="alert">Order unavailable or already linked. Check existing proformas and challans.</p>}
+      {(showCreateModal || editing || orderReady) && (
         <CreateProformaModal
-          customers={customers}
-          items={items}
-          existingCount={proformas.length}
-          onClose={() => setShowCreateModal(false)}
-          onCreated={newProforma => {
-            const updated = [newProforma, ...localProformas]
-            setLocalProformas(updated)
-            saveStoredProformas(updated)
-            setShowCreateModal(false)
-            toast.success(`Proforma Invoice ${newProforma.invoice_number} generated!`)
+          customers={customers} items={items} existingCount={proformas.length}
+          initial={editing} order={orderReady ? order : undefined}
+          nextNumber={sales.nextNumber('PI')}
+          onClose={closeForm}
+          onCreated={async pi => {
+            if (editing && dbProformas?.some(p => p.id === editing.id)) {
+              const {error} = await (supabase as any).rpc('revise_sales_invoice',{header:{...pi,updated_at:editing.updated_at},entries:pi.lines})
+              if (error) return toast.error(error.message)
+              await queryClient.invalidateQueries({queryKey:['proforma_invoices']})
+            } else if (editing && !synced(editing)) {
+              const updated = localProformas.map(p => p.id === editing.id ? pi : p)
+              saveStoredProformas(updated)
+              setLocalProformas(updated)
+            } else if (!await sales.save({...pi,
+              billing_name: quote?.billing_name || pi.billing_name,
+              billing_address: (quote && quotationAddress(quote,'billing')) || (pi.order_id && pi.billing_address)
+                || [pi.customer.address,pi.customer.city,pi.customer.state,pi.customer.pincode].filter(Boolean).join(', ') || undefined,
+              shipping_address: order?.site_address || pi.shipping_address,
+              consignee_name: quote?.shipping_name || pi.consignee_name,
+            })) return
+            closeForm()
+            toast.success(`Proforma ${pi.invoice_number} saved`)
           }}
         />
       )}
@@ -962,6 +756,9 @@ export function ProformaInvoicesPage() {
 // ─── Create Proforma Modal Subcomponent ─────────────────────────────────────
 
 interface CreateProformaModalProps {
+  initial: ProformaRecord | null
+  order?: SalesOrderRecord
+  nextNumber: string
   customers: ProformaCustomer[]
   items: (Item & { unit?: { symbol: string } })[]
   existingCount: number
@@ -970,6 +767,7 @@ interface CreateProformaModalProps {
 }
 
 function CreateProformaModal({
+  initial,order,nextNumber,
   customers,
   items,
   existingCount,
@@ -979,39 +777,38 @@ function CreateProformaModal({
   const { user } = useAuth()
   const companyId = user?.company_id || 'default'
 
-  // Proforma number sequence
-  const now = new Date()
-  const year = now.getFullYear() % 100
-  const nextYear = year + 1
-  const fy = `${year}${nextYear}`
-  const initialNumber = `PI-${fy}-${String(existingCount + 1).padStart(4, '0')}`
-
-  const [invoiceNumber, setInvoiceNumber] = useState(initialNumber)
-  const [customerId, setCustomerId] = useState('')
-  const [customCustomerName, setCustomCustomerName] = useState('')
-  const [customerPhone, setCustomerPhone] = useState('')
-  const [customerGstin, setCustomerGstin] = useState('')
-  const [customerAddress, setCustomerAddress] = useState('')
-  const [customerCity, setCustomerCity] = useState('Kolkata')
-  const [customerState, setCustomerState] = useState('West Bengal')
-  const [customerPincode, setCustomerPincode] = useState('')
-
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0])
+  const linked = !!(order || initial?.order_id)
+  const [invoiceNumber, setInvoiceNumber] = useState(initial?.invoice_number || nextNumber)
+  const [customerId, setCustomerId] = useState(initial?.customer_id || order?.customer_id || '')
+  const [customCustomerName, setCustomCustomerName] = useState(initial?.customer.name || order?.customer_name || '')
+  const [customerPhone, setCustomerPhone] = useState(initial?.customer.phone || order?.customer_phone || '')
+  const [customerGstin, setCustomerGstin] = useState(initial?.customer.gstin || order?.customer_gstin || '')
+  const [customerAddress, setCustomerAddress] = useState(initial?.customer.address || customers.find(c => c.id === order?.customer_id)?.address || '')
+  const [customerCity, setCustomerCity] = useState(initial?.customer.city || customers.find(c => c.id === order?.customer_id)?.city || '')
+  const [customerState, setCustomerState] = useState(initial?.customer.state || 'West Bengal')
+  const [customerPincode, setCustomerPincode] = useState(initial?.customer.pincode || '')
+  const [date, setDate] = useState(initial?.date || new Date().toLocaleDateString('en-CA'))
   const [validUntil, setValidUntil] = useState(() => {
+    if (initial?.due_date) return initial.due_date
     const d = new Date()
     d.setDate(d.getDate() + 15)
     return d.toISOString().split('T')[0]
   })
-  const [projectName, setProjectName] = useState('')
-  const [paymentTerms, setPaymentTerms] = useState('100% advance against Proforma Invoice prior to dispatch')
-  const [freightTerms, setFreightTerms] = useState('Extra at actuals')
-  const [notes, setNotes] = useState('Material dispatch strictly subject to realization of advance payment. Rates valid for 15 days.')
+  const [projectName, setProjectName] = useState(initial?.project_name || order?.order_number || '')
+  const [paymentTerms, setPaymentTerms] = useState(initial?.payment_terms || order?.payment_terms || '100% advance against Proforma Invoice prior to dispatch')
+  const [freightTerms, setFreightTerms] = useState(initial?.freight_terms || 'Extra at actuals')
+  const [notes, setNotes] = useState(initial?.notes ?? 'Material dispatch strictly subject to realization of advance payment. Rates valid for 15 days.')
 
   // Lines
   const finishedGoods = items.filter(i => i.type === 'finished_good')
   const defaultItem = finishedGoods[0] || items[0]
 
-  const [lines, setLines] = useState<FormLine[]>([
+  const [lines, setLines] = useState<FormLine[]>(() => initial?.lines?.map(l => ({
+    id:l.id,item_id:l.item_id || '',description:l.description || l.item?.name || '',unit:l.item?.unit?.symbol || 'Pcs',
+    qty:l.qty,rate:l.rate,gst_rate:l.gst_rate,
+  })) ?? order?.lines.map(l => ({
+    id:l.id,item_id:l.item_id,description:l.item_name,unit:l.item_unit,qty:l.ordered_qty,rate:l.rate,gst_rate:l.gst_rate,
+  })) ?? [
     {
       id: 'l-1',
       item_id: defaultItem?.id || '',
@@ -1107,17 +904,19 @@ function CreateProformaModal({
       return
     }
 
-    const proformaId = `pi-${Date.now()}`
+    if (!lines.length || lines.some(l => !(Number(l.qty)>0) || l.rate === '' || Number(l.rate)<0)) return toast.error('Check quantities and rates.')
+    const proformaId = initial?.id || crypto.randomUUID()
+    const master = customers.find(c => c.id === customerId)
     const resolvedCustomer: ProformaCustomer = {
       id: customerId || `cust-${Date.now()}`,
       company_id: companyId,
       name: finalCustName,
       phone: customerPhone || '',
       gstin: customerGstin || null,
-      address: customerAddress || '',
-      city: customerCity || '',
-      state: customerState || '',
-      pincode: customerPincode || null,
+      address: customerAddress || master?.address || '',
+      city: customerCity || master?.city || '',
+      state: customerState || master?.state || '',
+      pincode: customerPincode || master?.pincode || null,
       is_active: true,
       credit_days: 0,
       credit_limit: 0,
@@ -1131,7 +930,7 @@ function CreateProformaModal({
       const taxVal = q * r
       const gstVal = (taxVal * l.gst_rate) / 100
       return {
-        id: `pil-${Date.now()}-${Math.random()}`,
+        id: l.id,
         invoice_id: proformaId,
         item_id: l.item_id || 'item-custom',
         description: l.description,
@@ -1163,6 +962,8 @@ function CreateProformaModal({
     })
 
     const newProforma: ProformaRecord = {
+      ...initial,
+      order_id: order?.id || initial?.order_id,
       id: proformaId,
       company_id: companyId,
       invoice_number: invoiceNumber,
@@ -1184,12 +985,12 @@ function CreateProformaModal({
       freight_terms: freightTerms,
       created_by: user?.id || null,
       approved_by: null,
-      created_at: new Date().toISOString(),
+      created_at: initial?.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString(),
       lines: resolvedLines
     }
 
-    // Local proformas support free-text customers and products without database IDs.
+
     onCreated(newProforma)
   }
 
@@ -1203,7 +1004,7 @@ function CreateProformaModal({
               <FileText className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-on-surface">New Proforma Invoice</h3>
+              <h3 className="text-base font-bold text-on-surface">{initial ? 'Edit Proforma Invoice' : order ? 'Proforma for ' + order.order_number : 'New Proforma Invoice'}</h3>
               <p className="text-xs text-outline mt-0.5">
                 Generate advance commercial quote for client purchase order or prepayment
               </p>
@@ -1228,7 +1029,7 @@ function CreateProformaModal({
               <input
                 type="text"
                 required
-                value={invoiceNumber}
+                readOnly={!!initial} value={invoiceNumber}
                 onChange={e => setInvoiceNumber(e.target.value)}
                 className="w-full px-3 py-2 text-sm font-mono font-bold bg-surface border border-outline-variant rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
@@ -1270,7 +1071,7 @@ function CreateProformaModal({
                   Select Existing Customer (Optional)
                 </label>
                 <select
-                  value={customerId}
+                  disabled={linked} value={customerId}
                   onChange={e => handleCustomerChange(e.target.value)}
                   className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 >
@@ -1352,7 +1153,7 @@ function CreateProformaModal({
               </h4>
               <button
                 type="button"
-                onClick={handleAddLine}
+                disabled={linked} hidden={linked} onClick={handleAddLine}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 text-primary rounded-lg text-xs font-semibold hover:bg-primary/20 transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -1384,7 +1185,7 @@ function CreateProformaModal({
                       <tr key={l.id} className="hover:bg-surface-variant/10">
                         <td className="p-2.5">
                           <select
-                            value={l.item_id}
+                            disabled={linked} value={l.item_id}
                             onChange={e => handleLineChange(l.id, 'item_id', e.target.value)}
                             className="w-full px-2 py-1.5 text-xs bg-surface border border-outline-variant rounded-lg mb-1 focus:ring-1 focus:ring-primary"
                           >
@@ -1416,7 +1217,7 @@ function CreateProformaModal({
                           <input
                             type="number"
                             min="1"
-                            value={l.qty}
+                            readOnly={linked} value={l.qty}
                             onChange={e =>
                               handleLineChange(l.id, 'qty', e.target.value === '' ? '' : Number(e.target.value))
                             }
@@ -1453,7 +1254,7 @@ function CreateProformaModal({
                         <td className="p-2.5 text-center">
                           <button
                             type="button"
-                            onClick={() => handleRemoveLine(l.id)}
+                            disabled={linked} hidden={linked} onClick={() => handleRemoveLine(l.id)}
                             className="p-1 text-outline hover:text-rose-600 rounded transition-colors"
                           >
                             <Trash2 className="h-4 w-4" />

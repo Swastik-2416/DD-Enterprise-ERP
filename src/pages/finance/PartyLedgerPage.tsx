@@ -201,7 +201,8 @@ export function PartyLedgerPage({ partyType }: PartyLedgerPageProps) {
       const amount = Number(pmt.amount) || 0
       const modeLabel = pmt.mode ? pmt.mode.toUpperCase() : 'BANK'
       const refLabel = pmt.reference ? `Ref: ${pmt.reference}` : ''
-      const desc = [modeLabel, refLabel, pmt.notes].filter(Boolean).join(' · ')
+      const bill = pmt.purchase_invoice_id && documents.find((doc: any) => doc.id === pmt.purchase_invoice_id)
+      const desc = [modeLabel, bill?.invoice_number, bill?.supplier_invoice_number, refLabel, pmt.notes].filter(Boolean).join(' · ')
 
       if (isCustomer) {
         // Customer payment receipt: Credit customer

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Printer, Copy, Check, X, Building2 } from 'lucide-react'
 import { formatDate, amountInWords, formatCurrency } from '@/lib/formatters'
 import { useCompany } from '@/contexts/CompanyContext'
+import { expenseType } from '@/lib/expenses'
 import type { ExpenseRecord } from '@/types/finance.types'
 
 interface ExpenseVoucherModalProps {
@@ -24,6 +25,7 @@ export function ExpenseVoucherModal({ expense, onClose }: ExpenseVoucherModalPro
     const text =
       `PAYMENT VOUCHER: ${expense.voucher_number}\n` +
       `Date: ${formatDate(expense.date)}\n` +
+      `Expense type: ${expenseType(expense)}\n` +
       `Category: ${expense.category}\n` +
       `Payee: ${expense.payee_name}\n` +
       `Amount: ₹${expense.amount.toLocaleString('en-IN')}\n` +
@@ -138,6 +140,7 @@ export function ExpenseVoucherModal({ expense, onClose }: ExpenseVoucherModalPro
                 {expense.payee_phone && (
                   <span className="block text-xs font-mono text-slate-700">Phone: {expense.payee_phone}</span>
                 )}
+                {expense.vendor_gstin && <div className="text-xs font-mono">GSTIN {expense.vendor_gstin}</div>}
                 {expense.invoice_ref && (
                   <span className="block text-[11px] text-slate-700 mt-1 font-mono">
                     Bill / Memo Ref: <strong className="text-black">{expense.invoice_ref}</strong>
@@ -172,13 +175,13 @@ export function ExpenseVoucherModal({ expense, onClose }: ExpenseVoucherModalPro
                 <tr className="h-20 align-top">
                   <td className="border-r border-black p-2 font-mono text-center">1</td>
                   <td className="border-r border-black p-2">
-                    <p className="font-semibold text-black">{expense.category}</p>
+                    <p className="font-semibold text-black">{expense.category} · {expenseType(expense)}</p>
                     <p className="text-[11px] text-slate-700 mt-1 leading-relaxed">
                       {expense.notes || `Disbursement towards ${expense.category.toLowerCase()} for factory operations.`}
                     </p>
                     {expense.gst_paid > 0 && (
                       <p className="text-[10px] text-slate-600 mt-1 font-mono">
-                        (Includes GST Input Tax: ₹{expense.gst_paid.toLocaleString('en-IN')})
+                        Before GST {formatCurrency(expense.amount - expense.gst_paid)} · GST {formatCurrency(expense.gst_paid)}
                       </p>
                     )}
                   </td>

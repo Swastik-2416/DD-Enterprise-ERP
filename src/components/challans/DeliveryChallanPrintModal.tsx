@@ -37,6 +37,7 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
           allocated_weight_mt: challan.total_weight_mt,
         },
       ]
+  const handDelivery = challan.dispatch_mode === 'hand_delivery'
   const isMultiVehicle = challan.dispatch_mode === 'multi_vehicle' || vehicles.length > 1
   const totalQty = useMemo(() => lines.reduce((s, l) => s + (Number(l.dispatch_qty) || 0), 0), [lines])
   const totalTaxable = useMemo(() => lines.reduce((s, l) => s + (Number(l.taxable_amount) || 0), 0), [lines])
@@ -72,7 +73,7 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
       `DELIVERY CHALLAN: ${challan.challan_number}\n` +
       `Customer: ${challan.customer_name}\n` +
       `Site: ${challan.site_address}\n` +
-      `Vehicle: ${challan.vehicle_number}\n` +
+      (handDelivery ? 'Hand Delivery\n' : `Vehicle: ${challan.vehicle_number}\n`) +
       `Date: ${formatDate(challan.date)}\n` +
       `Total Qty: ${totalQty}\n` +
       `E-Way: ${challan.eway_bill_number || 'N/A'}`
@@ -252,10 +253,10 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                   <div className="grid grid-cols-2 border-b border-black">
                     <div className="p-2 border-r border-black">
                       <span className="text-[8.5px] text-black/70 block uppercase font-medium">
-                        {isMultiVehicle ? 'Fleet Vehicles' : 'Vehicle No.'}
+                        {handDelivery ? 'Delivery Mode' : isMultiVehicle ? 'Fleet Vehicles' : 'Vehicle No.'}
                       </span>
                       <strong className="text-xs font-mono font-black">
-                        {isMultiVehicle ? `${vehicles.length} Trucks Combined` : challan.vehicle_number}
+                        {handDelivery ? 'Hand Delivery' : isMultiVehicle ? `${vehicles.length} Trucks Combined` : challan.vehicle_number}
                       </strong>
                     </div>
                     <div className="p-2">
@@ -304,12 +305,12 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                 <div className="col-span-5 p-2.5 flex flex-col justify-between">
                   <div>
                     <span className="text-[8.5px] text-black/70 block uppercase font-bold tracking-wider mb-0.5">
-                      {isMultiVehicle ? 'PRIMARY CARRIER & FLEET:' : 'TRANSPORT & DRIVER:'}
+                      {handDelivery ? 'DELIVERY MODE' : isMultiVehicle ? 'PRIMARY CARRIER & FLEET:' : 'TRANSPORT & DRIVER:'}
                     </span>
                     <strong className="text-[10px] uppercase block font-black">
-                      {challan.transporter_name || 'Direct Factory Logistics'}
+                      {handDelivery ? 'Hand Delivery' : challan.transporter_name || 'Direct Factory Logistics'}
                     </strong>
-                    {!isMultiVehicle ? (
+                    {handDelivery ? null : !isMultiVehicle ? (
                       <div className="text-[9px] leading-tight text-black mt-0.5">
                         Driver: <span className="font-semibold">{challan.driver_name || 'Self / Company Driver'}</span>
                         {challan.driver_phone && <> ({challan.driver_phone})</>}

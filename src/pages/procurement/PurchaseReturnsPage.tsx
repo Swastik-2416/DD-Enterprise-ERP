@@ -1,3 +1,4 @@
+import { OrderReturns } from './OrderReturns'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -57,6 +58,7 @@ export function PurchaseReturnsPage() {
           supplier:suppliers(id, name, gstin, city, phone)
         `)
         .eq('company_id', companyId)
+        .neq('status','cancelled')
         .order('date', { ascending: false })
       if (error) return []
       return data as (PurchaseInvoice & { supplier: Supplier })[]
@@ -91,6 +93,7 @@ export function PurchaseReturnsPage() {
   // Load items when an invoice is selected
   const handleSelectInvoice = async (invoiceId: string) => {
     setSelectedInvoiceId(invoiceId)
+    setReturnLines([])
     const inv = purchaseInvoices.find(i => i.id === invoiceId)
     if (!inv) return
 
@@ -114,20 +117,7 @@ export function PurchaseReturnsPage() {
         }))
       )
     } else {
-      // Default line from invoice total
-      setReturnLines([
-        {
-          item_id: 'item-raw-opc53',
-          item_name: 'Raw Material Consignment (Cement / Aggregate)',
-          item_sku: 'RM-DEF',
-          unit: 'units',
-          rate: Number(inv.taxable_amount) || 10000,
-          gst_rate: 18,
-          purchased_qty: 1,
-          return_qty: 1,
-          rejection_notes: 'Material rejected at gate'
-        }
-      ])
+      toast.error('No invoice lines available. Select a different bill or retry.')
     }
   }
 
@@ -199,6 +189,7 @@ export function PurchaseReturnsPage() {
     }
 
     const inv = purchaseInvoices.find(i => i.id === selectedInvoiceId)
+    if (!inv) return toast.error('Select an active purchase invoice.')
     const supplierName = inv?.supplier?.name || 'Raw Material Vendor'
 
     let totalTaxable = 0
@@ -320,13 +311,13 @@ export function PurchaseReturnsPage() {
           </span>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold text-on-surface">Purchase Returns (Debit Notes)</h1>
+              <h1 className="text-2xl font-bold text-on-surface">Purchase Returns</h1>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
                 Vendor Rejections
               </span>
             </div>
             <p className="text-xs text-on-surface-variant mt-0.5">
-              Return damaged or off-spec raw materials (cement bags, stone chips, chemicals) with GST debit note adjustment
+              Record returns against an order before invoicing, or create a debit note for a billed purchase.
             </p>
           </div>
         </div>
@@ -342,7 +333,7 @@ export function PurchaseReturnsPage() {
           </button>
           <button
             onClick={() => {
-              if (purchaseInvoices.length > 0 && !selectedInvoiceId) {
+              if (purchaseInvoices.length > 0 && !purchaseInvoices.some(i => i.id === selectedInvoiceId)) {
                 handleSelectInvoice(purchaseInvoices[0].id)
               }
               setIsNewDrawerOpen(true)
@@ -350,11 +341,12 @@ export function PurchaseReturnsPage() {
             className="flex items-center gap-1.5 px-4 py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover transition-colors shadow-xs"
           >
             <Plus className="h-4 w-4" />
-            <span>Create Purchase Return</span>
+            <span>New debit note</span>
           </button>
         </div>
       </div>
 
+      {isManager && <OrderReturns companyId={companyId} />}
       {/* KPI Scorecard */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
@@ -566,7 +558,7 @@ export function PurchaseReturnsPage() {
                         </option>
                       ))
                     ) : (
-                      <option value="">PINV-2425-0012 — UltraTech Cement Eastern</option>
+                      <option value="">No active invoices</option>
                     )}
                   </select>
                 </div>

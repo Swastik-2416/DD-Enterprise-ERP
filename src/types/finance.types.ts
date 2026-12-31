@@ -11,7 +11,11 @@ export type ExpenseCategory =
   | 'Bank Charges & Interest'
   | 'Miscellaneous Expenses'
 
+export type ExpenseType = 'Registered' | 'Unregistered'
+
 export interface ExpenseRecord {
+  expense_type?: ExpenseType
+  vendor_gstin?: string
   id: string
   voucher_number: string
   date: string

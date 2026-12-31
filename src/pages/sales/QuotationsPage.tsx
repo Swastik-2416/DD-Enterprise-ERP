@@ -1,5 +1,5 @@
+import { quotationAddress, invoiceDependency, available } from '@/lib/workflows'
 import { SalesSync, useSalesDocuments } from '@/lib/salesDocuments'
-import { available } from '@/lib/workflows'
 import { useInvoices, LinkedInvoice } from './InvoicesPage'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -32,7 +32,7 @@ export function QuotationsPage() {
   const companyId = user?.company_id || ''
 
   const sales = useSalesDocuments()
-  const {quotes,challans} = sales
+  const {quotes,challans,orders} = sales
   const [billing,setBilling] = useState<QuotationRecord | null>(null)
   const { data:bills = [], isSuccess:loaded } = useInvoices(companyId)
 
@@ -131,7 +131,7 @@ export function QuotationsPage() {
       customer_name: quote.customer_name,
       customer_phone: quote.customer_phone,
       customer_gstin: quote.customer_gstin,
-      site_address: quote.site_address || 'Customer site as per quotation',
+      site_address: quotationAddress(quote,'shipping') || quote.site_address || '',
       payment_terms: quote.payment_terms,
       advance_received: 0,
       balance_receivable: quote.total_amount,
@@ -295,7 +295,10 @@ export function QuotationsPage() {
               <tbody className="divide-y divide-outline-variant">
                 {filteredQuotes.map(quote => {
                   const remaining = available(quote,bills,challans)
-                  const linked = challans.some(c => c.source_id === quote.id) || remaining.some(l => l.used) || remaining.length !== quote.lines.length
+                  const child = orders.find(o => o.quote_ref === quote.quote_number)?.order_number
+                    || challans.find(c => c.source_id === quote.id || c.order_ref === quote.quote_number)?.challan_number
+                    || invoiceDependency(quote.id, bills)
+                  const linked = !!child
                   return (
                   <tr key={quote.id} className="hover:bg-surface-container/30 transition-colors">
                     {/* Quote No */}
@@ -382,7 +385,7 @@ export function QuotationsPage() {
                         </button>
 
                         {/* Status progression */}
-                        {quote.status === 'draft' && (
+                        {loaded && !linked && quote.status === 'draft' && (
                           <button
                             type="button"
                             onClick={() => handleUpdateStatus(quote.id, 'sent')}
@@ -393,7 +396,7 @@ export function QuotationsPage() {
                           </button>
                         )}
 
-                        {quote.status === 'sent' && (
+                        {loaded && !linked && quote.status === 'sent' && (
                           <button
                             type="button"
                             onClick={() => handleUpdateStatus(quote.id, 'accepted')}
@@ -411,6 +414,7 @@ export function QuotationsPage() {
                             <button className="doc-action" onClick={() => setBilling(quote)}>Invoice</button>
                           </> : <span className="text-xs text-emerald-800">Fully allocated</span>
                         )}
+                        {child && <span className="text-xs text-outline">Remove {child} first to edit or delete</span>}
                         {/* Convert to Sales Order */}
                         {loaded && !linked && (quote.status === 'accepted' || quote.status === 'sent') && (
                           <button
@@ -424,7 +428,7 @@ export function QuotationsPage() {
                           </button>
                         )}
 
-                        {quote.status === 'draft' && (
+                        {loaded && !linked && (
                           <button
                             type="button"
                             onClick={() => {
@@ -438,7 +442,7 @@ export function QuotationsPage() {
                           </button>
                         )}
 
-                        {quote.status === 'draft' && (
+                        {loaded && !linked && (
                           <button
                             type="button"
                             onClick={() => handleDelete(quote.id)}

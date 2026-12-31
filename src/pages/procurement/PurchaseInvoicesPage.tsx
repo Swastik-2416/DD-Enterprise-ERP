@@ -1,9 +1,13 @@
+import { useLocation, useNavigate } from 'react-router-dom'
+import type { PurchaseOrderRecord } from '@/components/orders/PurchaseOrderPrintModal'
+import type { OrderReturn } from '@/lib/purchaseFlow'
+import { amountDue } from '@/lib/receivables'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ShoppingCart, Plus, Search, Eye, Filter,
   Loader2, ArrowRight, CheckCircle2,
-  XCircle, Package, Printer, Edit2, IndianRupee
+  XCircle, Package, Printer, Trash2, Edit2, IndianRupee
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { PageHeader, KpiCard } from '@/components/shared/PageHeader'
@@ -12,7 +16,6 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatCurrency, formatDate } from '@/lib/formatters'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
-import { DEFAULT_WAREHOUSE_ID } from '@/lib/constants'
 import { SimplifiedPurchaseInvoiceForm } from './SimplifiedPurchaseInvoiceForm'
 import { PurchaseInvoicePrintModal } from '@/components/invoices/PurchaseInvoicePrintModal'
 import type { PurchaseInvoice, PurchaseInvoiceLine, Supplier, Item, DocumentStatus } from '@/types/database.types'
@@ -117,6 +120,15 @@ export function PurchaseInvoicesPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [selectedInvoice, setSelectedInvoice] = useState<PurchaseInvoiceWithSupplier | null>(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const source = location.state as { companyId:string; order:PurchaseOrderRecord; current?:OrderReturn } | null
+  const order = isManager && source?.companyId === companyId ? source?.order : undefined
+  function closeForm() {
+    if (order) navigate(location.pathname,{replace:true,state:null})
+    setViewMode('list')
+    setEditingInvoice(null)
+  }
   const [viewMode, setViewMode] = useState<'list' | 'form'>('list')
   const [editingInvoice, setEditingInvoice] = useState<PurchaseInvoiceWithSupplier | null>(null)
   const [printingInvoice, setPrintingInvoice] = useState<PurchaseInvoiceWithSupplier | null>(null)
@@ -136,7 +148,7 @@ export function PurchaseInvoicesPage() {
   )
 
   // Lines for editing
-  const { data: editingLines = [] } = usePurchaseInvoiceLines(
+  const { data: editingLines, isError: editFailed } = usePurchaseInvoiceLines(
     editingInvoice?.id || null
   )
 
@@ -147,17 +159,17 @@ export function PurchaseInvoicesPage() {
       (inv.supplier_invoice_number?.toLowerCase() ?? '').includes(q) ||
       (inv.supplier?.name.toLowerCase() ?? '').includes(q) ||
       (inv.notes?.toLowerCase() ?? '').includes(q)
-    const matchStatus = statusFilter === 'all' || inv.status === statusFilter
+    const matchStatus = statusFilter === 'all' ? inv.status !== 'cancelled' : inv.status === statusFilter
     return matchSearch && matchStatus
   })
 
-  // Aggregates
-  const totalTaxable = invoices.reduce((s, i) => s + (Number(i.taxable_amount) || 0), 0)
-  const totalTax = invoices.reduce(
+  const active = invoices.filter(inv => inv.status !== 'cancelled')
+  const totalTaxable = active.reduce((s, i) => s + (Number(i.taxable_amount) || 0), 0)
+  const totalTax = active.reduce(
     (s, i) => s + (Number(i.cgst_amount) || 0) + (Number(i.sgst_amount) || 0),
     0
   )
-  const totalAmount = invoices.reduce((s, i) => s + (Number(i.total_amount) || 0), 0)
+  const totalAmount = active.reduce((s, i) => s + (Number(i.total_amount) || 0), 0)
 
   // ─── Status Workflow Mutations ─────────────────────────────────────────────
 
@@ -177,16 +189,20 @@ export function PurchaseInvoicesPage() {
         updateData.approved_by = userId
       }
 
-      const { error } = await (supabase.from('purchase_invoices') as any)
+      const { data, error } = await (supabase.from('purchase_invoices') as any)
         .update(updateData)
         .eq('id', invoiceId)
+        .eq('status',newStatus === 'approved' ? 'submitted' : 'draft')
+        .eq('updated_at',selectedInvoice?.updated_at)
+        .select('updated_at').single()
 
       if (error) throw error
+      return data.updated_at
     },
-    onSuccess: (_, vars) => {
+    onSuccess: (version, vars) => {
       queryClient.invalidateQueries({ queryKey: ['purchase_invoices', companyId] })
       if (selectedInvoice && selectedInvoice.id === vars.invoiceId) {
-        setSelectedInvoice(prev => (prev ? { ...prev, status: vars.newStatus } : null))
+        setSelectedInvoice(prev => (prev ? { ...prev, updated_at:version, status: vars.newStatus } : null))
       }
       toast.success(`Invoice status updated to ${vars.newStatus}`)
     },
@@ -195,167 +211,36 @@ export function PurchaseInvoicesPage() {
     },
   })
 
-  // Post Invoice mutation: changes status to 'posted' AND adds inward stock movements + balances
-  const postInvoiceMutation = useMutation({
-    mutationFn: async (invoice: PurchaseInvoiceWithSupplier) => {
-      // 1. Fetch line items
-      const { data: lines, error: lineErr } = await (supabase
-        .from('purchase_invoice_lines') as any)
-        .select('*')
-        .eq('invoice_id', invoice.id)
-
-      if (lineErr) throw lineErr
-      if (!lines || lines.length === 0) {
-        throw new Error('Cannot post invoice with no items')
-      }
-
-      // 2. Mark invoice as posted
-      const { error: postErr } = await (supabase.from('purchase_invoices') as any)
-        .update({
-          status: 'posted',
-          updated_at: new Date().toISOString(),
+  const billAction = useMutation({
+      mutationFn: async ({invoice,next}: {invoice:PurchaseInvoiceWithSupplier; next:'posted'|'cancelled'}) => {
+        const { error } = await (supabase as any).rpc('change_purchase_invoice_status', {
+          target: invoice.id, expected: invoice.status, next_status: next, version: invoice.updated_at,
         })
-        .eq('id', invoice.id)
-
-      if (postErr) throw postErr
-
-      // 3. For each line, insert stock movement and update stock balance
-      for (const line of lines) {
-        const qtyToAdd = Number(line.qty) || 0
-        if (qtyToAdd <= 0) continue
-
-        // Record stock movement
-        await (supabase.from('stock_movements') as any).insert({
-          company_id: companyId,
-          item_id: line.item_id,
-          warehouse_id: DEFAULT_WAREHOUSE_ID,
-          movement_type: 'purchase',
-          qty: qtyToAdd,
-          ref_doc_type: 'purchase_invoice',
-          ref_doc_id: invoice.id,
-          ref_doc_number: invoice.invoice_number,
-          date: invoice.date,
-          notes: `Purchase bill from ${invoice.supplier?.name || 'Vendor'} (${invoice.supplier_invoice_number || invoice.invoice_number})`,
-          created_by: userId,
-        })
-
-        // Check current balance
-        const { data: curBal } = await (supabase.from('stock_balances') as any)
-          .select('qty_on_hand')
-          .eq('item_id', line.item_id)
-          .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-          .single()
-
-        if (curBal) {
-          const newQty = (Number(curBal.qty_on_hand) || 0) + qtyToAdd
-          await (supabase.from('stock_balances') as any)
-            .update({
-              qty_on_hand: newQty,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('item_id', line.item_id)
-            .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-        } else {
-          await (supabase.from('stock_balances') as any).insert({
-            item_id: line.item_id,
-            warehouse_id: DEFAULT_WAREHOUSE_ID,
-            qty_on_hand: qtyToAdd,
-            updated_at: new Date().toISOString(),
-          })
-        }
-      }
-    },
-    onSuccess: (_, invoice) => {
-      queryClient.invalidateQueries({ queryKey: ['purchase_invoices', companyId] })
-      queryClient.invalidateQueries({ queryKey: ['items', companyId] })
-      queryClient.invalidateQueries({ queryKey: ['stock_balances', companyId] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard_stock_balances', companyId] })
-      if (selectedInvoice?.id === invoice.id) {
-        setSelectedInvoice(prev => (prev ? { ...prev, status: 'posted' } : null))
-      }
-      toast.success('Bill posted! Stock balance increased for raw materials.')
-    },
-    onError: (err: any) => {
-      toast.error(err.message || 'Failed to post purchase invoice')
-    },
-  })
-
-  // Cancel posted invoice: reverses stock movement
-  const cancelInvoiceMutation = useMutation({
-    mutationFn: async (invoice: PurchaseInvoiceWithSupplier) => {
-      const wasPosted = invoice.status === 'posted'
-
-      // 1. Mark cancelled
-      const { error: cancelErr } = await (supabase.from('purchase_invoices') as any)
-        .update({
-          status: 'cancelled',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', invoice.id)
-
-      if (cancelErr) throw cancelErr
-
-      // 2. If it was previously posted, reverse stock balances
-      if (wasPosted) {
-        const { data: lines } = await (supabase
-          .from('purchase_invoice_lines') as any)
-          .select('*')
-          .eq('invoice_id', invoice.id)
-
-        if (lines) {
-          for (const line of lines) {
-            const qtyToDeduct = Number(line.qty) || 0
-
-            // Reversing stock movement
-            await (supabase.from('stock_movements') as any).insert({
-              company_id: companyId,
-              item_id: line.item_id,
-              warehouse_id: DEFAULT_WAREHOUSE_ID,
-              movement_type: 'adjustment',
-              qty: -qtyToDeduct,
-              ref_doc_type: 'purchase_invoice',
-              ref_doc_id: invoice.id,
-              ref_doc_number: invoice.invoice_number,
-              date: new Date().toISOString().split('T')[0],
-              notes: `Cancelled purchase bill ${invoice.invoice_number} - reversed stock`,
-              created_by: userId,
-            })
-
-            const { data: curBal } = await (supabase.from('stock_balances') as any)
-              .select('qty_on_hand')
-              .eq('item_id', line.item_id)
-              .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-              .single()
-
-            if (curBal) {
-              const newQty = Math.max(0, (Number(curBal.qty_on_hand) || 0) - qtyToDeduct)
-              await (supabase.from('stock_balances') as any)
-                .update({
-                  qty_on_hand: newQty,
-                  updated_at: new Date().toISOString(),
-                })
-                .eq('item_id', line.item_id)
-                .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-            }
-          }
-        }
-      }
-    },
-    onSuccess: (_, invoice) => {
-      queryClient.invalidateQueries({ queryKey: ['purchase_invoices', companyId] })
-      queryClient.invalidateQueries({ queryKey: ['stock_balances', companyId] })
-      if (selectedInvoice?.id === invoice.id) {
-        setSelectedInvoice(prev => (prev ? { ...prev, status: 'cancelled' } : null))
-      }
-      toast.success('Invoice cancelled' + (invoice.status === 'posted' ? ' and stock movement reversed' : ''))
-    },
-    onError: (err: any) => {
-      toast.error(err.message || 'Failed to cancel invoice')
-    },
-  })
+        if (error) throw error
+      },
+      onSuccess: (_, {next}) => {
+        setSelectedInvoice(null)
+        queryClient.invalidateQueries()
+        toast.success(next === 'posted' ? 'Bill posted and stock updated' : 'Bill removed from active invoices')
+      },
+      onError: (err: Error) => {
+        toast.error(err.message)
+        queryClient.invalidateQueries({queryKey:['purchase_invoices',companyId]})
+      },
+    })
+  function deleteBill(invoice: PurchaseInvoiceWithSupplier) {
+    if (invoice.paid_amount) return toast.error('Cancel linked vendor payments first.')
+    const reversal = invoice.status === 'posted' ? ' This reverses the stock received.' : ''
+    if (confirm(`Delete ${invoice.invoice_number}?${reversal} The bill will remain in Cancelled for your records.`)) {
+      billAction.mutate({invoice,next:'cancelled'})
+    }
+  }
 
   // If in create or edit form view mode
-  if (viewMode === 'form') {
+  if (viewMode === 'form' || order) {
+    if ((order && invoicesLoading) || (editingInvoice && !editingLines)) return <p role="status">
+      {editFailed ? 'Unable to load the bill.' : 'Loading bill…'} <button className="doc-action" onClick={closeForm}>Back</button>
+    </p>
     return (
       <SimplifiedPurchaseInvoiceForm
         companyId={companyId}
@@ -365,13 +250,11 @@ export function PurchaseInvoicesPage() {
         items={items}
         editingInvoice={editingInvoice}
         existingLines={editingLines}
-        onBack={() => {
-          setViewMode('list')
-          setEditingInvoice(null)
-        }}
+        order={order} returned={source?.current}
+        onBack={closeForm}
         onSuccess={(savedInv, _, autoPrint) => {
-          setViewMode('list')
-          setEditingInvoice(null)
+          closeForm()
+          queryClient.invalidateQueries({queryKey:['purchase_order_returns',companyId]})
           queryClient.invalidateQueries({ queryKey: ['purchase_invoices', companyId] })
           queryClient.invalidateQueries({ queryKey: ['items', companyId] })
           queryClient.invalidateQueries({ queryKey: ['items_for_purchase', companyId] })
@@ -409,7 +292,7 @@ export function PurchaseInvoicesPage() {
           title="Total Taxable Value"
           value={totalTaxable}
           category="Procurement"
-          subtitle={`${invoices.length} Total Bills Inward`}
+          subtitle={`${active.length} Total Bills Inward`}
           prefix="₹"
           icon={ShoppingCart}
           accentColor="primary"
@@ -458,7 +341,7 @@ export function PurchaseInvoicesPage() {
             aria-label="Filter purchase invoices by status"
             className="w-full md:w-44 px-3 py-2 border border-outline-variant rounded-lg text-sm bg-surface focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary"
           >
-            <option value="all">All Statuses ({invoices.length})</option>
+            <option value="all">Active ({active.length})</option>
             <option value="draft">Draft</option>
             <option value="submitted">Submitted</option>
             <option value="approved">Approved</option>
@@ -535,12 +418,17 @@ export function PurchaseInvoicesPage() {
                     </td>
                     <td className="py-3 px-4 text-right font-bold text-on-surface">
                       {formatCurrency(inv.total_amount)}
+                      {!!inv.paid_amount && (
+                        <div className="text-xs font-medium text-on-surface-variant">
+                          {amountDue(inv) ? `Due ${formatCurrency(amountDue(inv))}` : 'Paid in full'}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-center">
                       <StatusBadge status={inv.status} />
                     </td>
                     <td className="py-3 px-4 text-center">
-                      <div className="inline-flex items-center gap-1.5 justify-center">
+                      <div className="inline-flex flex-wrap items-center gap-1.5 justify-center">
                         <button
                           type="button"
                           onClick={() => setSelectedInvoice(inv)}
@@ -559,6 +447,13 @@ export function PurchaseInvoicesPage() {
                           <Printer className="h-3.5 w-3.5" />
                           Print
                         </button>
+                        {isManager && inv.status !== 'cancelled' && (
+                          <button type="button" onClick={() => deleteBill(inv)}
+                            disabled={billAction.isPending}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-error px-2 py-1.5 rounded-lg hover:bg-error-container/20">
+                            <Trash2 className="h-3.5 w-3.5" />Delete
+                          </button>
+                        )}
                         {isManager && (inv.status === 'draft' || inv.status === 'submitted') && (
                           <button
                             type="button"
@@ -813,11 +708,11 @@ export function PurchaseInvoicesPage() {
                     {selectedInvoice.status === 'approved' && (
                       <button
                         type="button"
-                        onClick={() => postInvoiceMutation.mutate(selectedInvoice)}
-                        disabled={postInvoiceMutation.isPending}
+                        onClick={() => billAction.mutate({invoice:selectedInvoice,next:'posted'})}
+                        disabled={billAction.isPending}
                         className="px-4 py-2 bg-primary hover:bg-primary/90 text-white text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5"
                       >
-                        {postInvoiceMutation.isPending ? (
+                        {billAction.isPending ? (
                           <>
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             Posting & Updating Stock...
@@ -834,22 +729,12 @@ export function PurchaseInvoicesPage() {
                     {selectedInvoice.status !== 'cancelled' && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              selectedInvoice.status === 'posted'
-                                ? 'Are you sure you want to cancel this posted bill? This will reverse and deduct the stock added by this bill.'
-                                : 'Are you sure you want to cancel this bill?'
-                            )
-                          ) {
-                            cancelInvoiceMutation.mutate(selectedInvoice)
-                          }
-                        }}
-                        disabled={cancelInvoiceMutation.isPending}
+                        onClick={() => deleteBill(selectedInvoice)}
+                        disabled={billAction.isPending}
                         className="px-3 py-2 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50 flex items-center gap-1.5"
                       >
                         <XCircle className="h-3.5 w-3.5" />
-                        Cancel Bill
+                        Delete Bill
                       </button>
                     )}
 

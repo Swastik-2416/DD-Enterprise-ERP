@@ -1,7 +1,8 @@
 import { SalesSync, useSalesDocuments } from '@/lib/salesDocuments'
-import { useSearchParams } from 'react-router-dom'
+import type { SalesOrderRecord } from '@/types/sales.types'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { LinkedInvoice, useInvoices } from './InvoicesPage'
-import { available, dispatchAmounts, dispatchLines, issued, reference } from '@/lib/workflows'
+import { quotationAddress, invoiceDependency, linkedInvoiceRef, available, dispatchAmounts, dispatchLines, issued, reference } from '@/lib/workflows'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -30,7 +31,7 @@ import type { Customer, Item } from '@/types/database.types'
 
 
 export function DeliveryChallansPage() {
-  const { user } = useAuth()
+  const { user, isManager } = useAuth()
   const companyId = user?.company_id || ''
 
   const sales = useSalesDocuments()
@@ -41,9 +42,25 @@ export function DeliveryChallansPage() {
   const [combinedPrintChallan, setCombinedPrintChallan] = useState<DeliveryChallanRecord | null>(null)
   const [params,setParams] = useSearchParams()
   const from = params.get('from')
-  const sources = [...orders,...quotes]
-  const source = sources.find(d => d.id === from)
+  const navigate = useNavigate()
   const { data:bills = [], isSuccess: loaded } = useInvoices(companyId)
+  const proformaSources = useMemo(() => sales.proformas.map((p): SalesOrderRecord => ({
+    id:p.id, order_number:p.invoice_number, customer_id:p.customer_id, customer_name:p.customer.name,
+    customer_phone:p.customer.phone || '', customer_gstin:p.customer.gstin || '', date:p.date,
+    site_address:p.shipping_address || p.customer.address || '', promised_delivery_date:p.due_date || p.date,
+    payment_terms:p.payment_terms || '', dispatch_mode:orders.find(o => o.id === p.order_id)?.dispatch_mode || '',
+    status:p.status === 'cancelled' || invoiceDependency(p.id,bills) ? 'cancelled' : 'confirmed',
+    lines:(p.lines || []).map(l => ({
+      id:l.id,item_id:l.item_id || '',item_name:l.description || l.item?.name || '',item_unit:l.item?.unit?.symbol || 'Pcs',
+      item_sku:l.item?.sku || '',hsn_code:l.item?.hsn_code || '',ordered_qty:l.qty,rate:l.rate,gst_rate:l.gst_rate,
+      pending_qty:l.qty,dispatched_qty:0,taxable_amount:l.taxable_amount,cgst_amount:l.cgst_amount,sgst_amount:l.sgst_amount,
+      total_amount:l.line_total,production_status:'pending',
+    })),
+    total_amount:p.total_amount,total_qty:0,total_dispatched_qty:0,advance_received:0,balance_receivable:p.total_amount,
+    taxable_amount:p.taxable_amount,cgst_amount:p.cgst_amount,sgst_amount:p.sgst_amount,created_at:p.created_at,
+  })),[sales.proformas,orders,bills])
+  const sources = [...orders,...quotes,...proformaSources]
+  const source = sources.find(d => d.id === from)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const closeForm = () => {
     setIsFormOpen(false)
@@ -53,13 +70,18 @@ export function DeliveryChallansPage() {
   const nextNumber = sales.nextNumber('DC')
   const draft = useMemo<DeliveryChallanRecord | null>(() => {
     if (!source || ('quote_number' in source && !loaded)) return null
+    const pi = sales.proformas.find(p => p.id === source.id)
+    const quote = 'quote_number' in source ? source : quotes.find(q => q.quote_number === source.quote_ref)
     const lines = dispatchLines(source,challans,bills)
     return {
+      billing_name:pi?.billing_name || quote?.billing_name, billing_address:pi?.billing_address || (quote && quotationAddress(quote,'billing')),
+      consignee_name:pi?.consignee_name || quote?.shipping_name,
       id:crypto.randomUUID(), source_id:source.id, order_ref:reference(source),
       challan_number:nextNumber, date:toInputDate(new Date()),
       customer_id:source.customer_id || '',customer_name:source.customer_name,
       customer_phone:source.customer_phone,customer_gstin:source.customer_gstin,
-      site_address:('quote_number' in source && source.shipping_address) || source.site_address || '',
+      site_address:('quote_number' in source && quotationAddress(source,'shipping')) || source.site_address || '',
+      dispatch_mode: 'dispatch_mode' in source && source.dispatch_mode === 'Hand Delivery' ? 'hand_delivery' : 'single',
       vehicle_number:'',status:'draft',challan_type:'taxable_goods_movement',
       lines,total_qty:lines.reduce((sum,l)=>sum+l.dispatch_qty,0),created_at:new Date().toISOString(),
     }
@@ -188,7 +210,7 @@ export function DeliveryChallansPage() {
       toast.error('Check the source document and customer before dispatch.')
       return false
     }
-    const remaining = dispatchLines(parent,challans,bills)
+    const remaining = dispatchLines(parent,challans.filter(c => c.id !== record.id),bills)
     for (const l of record.lines) {
       const row = remaining.find(r => r.item_id === l.item_id && (!l.source_line_id || r.source_line_id === l.source_line_id))
       if (!row || !(l.dispatch_qty > 0) || l.dispatch_qty > row.dispatch_qty) {
@@ -203,7 +225,7 @@ export function DeliveryChallansPage() {
   const handleUpdateStatus = async (id: string, newStatus: DeliveryChallanRecord['status']) => {
     const current = challans.find(c => c.id === id)
     if (current && newStatus === 'dispatched') {
-      if (!current.vehicle_number.trim()) {
+      if (current.dispatch_mode !== 'hand_delivery' && !current.vehicle_number.trim()) {
         setEditingChallan(current)
         setIsFormOpen(true)
         return
@@ -229,7 +251,7 @@ export function DeliveryChallansPage() {
 
   const handleSaveChallan = async (record: DeliveryChallanRecord) => {
     if (!canDispatch(record)) return
-    if (!await sales.save({...editingChallan,...record,challan_number: editingChallan?.challan_number ?? nextNumber})) return
+    if (!await sales.save({...draft,...editingChallan,...record,challan_number: editingChallan?.challan_number ?? nextNumber})) return
     closeForm()
     toast.success(record.status === 'draft' ? 'Challan draft saved' : editingChallan ? 'Challan updated' : 'Delivery challan issued successfully')
   }
@@ -248,10 +270,11 @@ export function DeliveryChallansPage() {
         c.lines.forEach(l => {
           allLines.push({
             ...l,
-            remarks: l.remarks ? `${c.challan_number}: ${l.remarks}` : `Challan ${c.challan_number}`,
+            remarks: [c.challan_number, c.dispatch_mode === 'hand_delivery' && 'Hand Delivery', l.remarks].filter(Boolean).join(' · '),
           })
         })
       }
+      if (c.dispatch_mode === 'hand_delivery') return
       if (c.vehicles && c.vehicles.length > 0) {
         c.vehicles.forEach(v => {
           allVehicles.push({
@@ -286,9 +309,9 @@ export function DeliveryChallansPage() {
       site_address: first.site_address,
       order_ref: selectedChallansList.map(c => c.order_ref).filter(Boolean).join(', ') || undefined,
       invoice_ref: selectedChallansList.map(c => c.invoice_ref).filter(Boolean).join(', ') || undefined,
-      challan_type: 'batch_dispatch_skd_ckd',
+      challan_type: allVehicles.length ? 'batch_dispatch_skd_ckd' : first.challan_type,
       place_of_supply: first.place_of_supply || '19 - West Bengal',
-      dispatch_mode: 'multi_vehicle',
+      dispatch_mode: allVehicles.length ? 'multi_vehicle' : 'hand_delivery',
       vehicle_number: `${allVehicles.length} Vehicles Combined (${allVehicles.map(v => v.vehicle_number).join(', ')})`,
       transporter_name: first.transporter_name || 'Combined Logistics Fleet',
       lines: allLines,
@@ -439,6 +462,8 @@ export function DeliveryChallansPage() {
                 {filteredChallans.map(challan => {
                   const isSelected = selectedChallanIds.has(challan.id)
                   const unbilled = available(challan,bills)
+                  const bill = invoiceDependency(challan.id,bills) || linkedInvoiceRef(challan,bills)
+                  const child = bill || (challan.prebill_return && 'sales return')
                   const isMulti = challan.dispatch_mode === 'multi_vehicle' || (challan.vehicles && challan.vehicles.length > 1)
                   const vehicleList = challan.vehicles && challan.vehicles.length > 0
                     ? challan.vehicles
@@ -529,7 +554,7 @@ export function DeliveryChallansPage() {
 
                       {/* Vehicle & Fleet */}
                       <td data-label="Transport" className="py-3 px-4">
-                        {isMulti ? (
+                        {challan.dispatch_mode === 'hand_delivery' ? 'Hand Delivery' : isMulti ? (
                           <div>
                             <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800 mb-1">
                               <Truck className="h-3.5 w-3.5" />
@@ -582,7 +607,7 @@ export function DeliveryChallansPage() {
 
                       {/* Actions */}
                       <td data-label="" className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex flex-wrap min-w-40 max-w-60 items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => setSelectedChallan(challan)}
@@ -592,13 +617,18 @@ export function DeliveryChallansPage() {
                             <Eye className="h-4 w-4" />
                           </button>
 
-                          {issued(challan) && loaded && !challan.invoice_ref && (
+                          {issued(challan) && loaded && !linkedInvoiceRef(challan,bills) && (
                             unbilled.length ?
                             <button className="doc-action" onClick={() => {
                               setSelectedChallanIds(new Set([challan.id]))
                               setIsConvertModalOpen(true)
-                            }}>Invoice</button> : <span className="text-xs text-emerald-800">Billed</span>
+                            }}>Invoice</button> : <span className="text-xs text-emerald-800">{!bill && challan.prebill_return ? 'Returned' : 'Billed'}</span>
                           )}
+                          {isManager && loaded && issued(challan) && !bill &&
+                            <button className="doc-action" onClick={() => navigate('/sales/credit-notes?challan=' + encodeURIComponent(challan.id))}>
+                              {challan.prebill_return ? 'Edit return' : 'Return'}
+                            </button>}
+                          {child && <span className="text-xs text-outline">Remove {child} first to edit or delete</span>}
                           {/* Status Progression */}
                           {challan.status === 'draft' && (
                             <button
@@ -634,7 +664,7 @@ export function DeliveryChallansPage() {
                             </button>
                           )}
 
-                          {challan.status === 'draft' && (
+                          {loaded && !child && (
                             <button
                               type="button"
                               onClick={() => {
@@ -648,7 +678,7 @@ export function DeliveryChallansPage() {
                             </button>
                           )}
 
-                          {challan.status === 'draft' && (
+                          {loaded && !child && (
                             <button
                               type="button"
                               onClick={() => handleDelete(challan.id)}
@@ -791,10 +821,12 @@ function DeliveryChallanFormModal({
   const [challanType, setChallanType] = useState<ChallanType>(
     existingChallan?.challan_type || 'batch_dispatch_skd_ckd'
   )
-  const [dispatchMode, setDispatchMode] = useState<'single' | 'multi_vehicle'>(
+  const [dispatchMode, setDispatchMode] = useState<NonNullable<DeliveryChallanRecord['dispatch_mode']>>(
     existingChallan?.dispatch_mode ||
     ((existingChallan?.vehicles && existingChallan.vehicles.length > 1) ? 'multi_vehicle' : 'single')
   )
+
+  const handDelivery = dispatchMode === 'hand_delivery'
 
   // Single Vehicle Fields
   const [singleVehicleNo, setSingleVehicleNo] = useState(existingChallan?.vehicle_number || '')
@@ -972,7 +1004,7 @@ function DeliveryChallanFormModal({
   const totalWithTax = useMemo(() => lines.reduce((s, l) => s + (Number(l.total_amount) || 0), 0), [lines])
 
   const totalAllocatedToVehicles = useMemo(() => {
-    if (dispatchMode === 'single') return totalQty
+    if (dispatchMode !== 'multi_vehicle') return totalQty
     return vehicles.reduce((s, v) => s + (Number(v.allocated_qty) || 0), 0)
   }, [dispatchMode, vehicles, totalQty])
 
@@ -991,7 +1023,7 @@ function DeliveryChallanFormModal({
         toast.error('Vehicle Number is required')
         return
       }
-    } else {
+    } else if (dispatchMode === 'multi_vehicle') {
       const emptyVeh = vehicles.find(v => !v.vehicle_number.trim())
       if (emptyVeh) {
         toast.error('Please specify the registration number for each vehicle in the fleet')
@@ -1008,11 +1040,11 @@ function DeliveryChallanFormModal({
     const challanNumber = existingChallan?.challan_number || nextNumber
 
     // Format primary vehicle string
-    const primaryVehicleStr = dispatchMode === 'single'
+    const primaryVehicleStr = handDelivery ? '' : dispatchMode === 'single'
       ? singleVehicleNo.toUpperCase().trim()
       : `${vehicles[0]?.vehicle_number.toUpperCase().trim()} (+${vehicles.length - 1} trucks)`
 
-    const finalVehicles: VehicleEntry[] = dispatchMode === 'single'
+    const finalVehicles: VehicleEntry[] = handDelivery ? [] : dispatchMode === 'single'
       ? [
           {
             id: 'v-single',
@@ -1046,12 +1078,12 @@ function DeliveryChallanFormModal({
       invoice_ref: invoiceRef || undefined,
       order_ref: orderRef || undefined,
       dispatch_mode: dispatchMode,
-      transporter_name: dispatchMode === 'single' ? singleTransporter || undefined : vehicles[0]?.transporter_name || undefined,
+      transporter_name: finalVehicles[0]?.transporter_name || undefined,
       vehicle_number: primaryVehicleStr,
-      driver_name: dispatchMode === 'single' ? singleDriverName || undefined : vehicles[0]?.driver_name || undefined,
-      driver_phone: dispatchMode === 'single' ? singleDriverPhone || undefined : vehicles[0]?.driver_phone || undefined,
-      lr_number: dispatchMode === 'single' ? singleLrNumber || undefined : vehicles[0]?.lr_number || undefined,
-      eway_bill_number: dispatchMode === 'single' ? singleEwayBill || undefined : vehicles[0]?.eway_bill_number || undefined,
+      driver_name: finalVehicles[0]?.driver_name || undefined,
+      driver_phone: finalVehicles[0]?.driver_phone || undefined,
+      lr_number: finalVehicles[0]?.lr_number || undefined,
+      eway_bill_number: finalVehicles[0]?.eway_bill_number || undefined,
       vehicles: finalVehicles,
       lines,
       total_qty: totalQty,
@@ -1218,42 +1250,29 @@ function DeliveryChallanFormModal({
               <div>
                 <h4 className="text-xs font-bold text-on-surface uppercase tracking-wider flex items-center gap-1.5">
                   <Truck className="h-4 w-4 text-primary" />
-                  Vehicle Logistics &amp; Transport Setup
+                  Delivery Mode
                 </h4>
-                <p className="text-[11px] text-outline mt-0.5">
-                  Choose single truck or combine multiple vehicles into one consignment load
-                </p>
               </div>
-
-              {/* Segmented Mode Selector */}
-              <div className="flex items-center bg-surface p-1 rounded-lg border border-outline-variant">
-                <button
-                  type="button"
-                  onClick={() => setDispatchMode('single')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                    dispatchMode === 'single'
-                      ? 'bg-primary text-white shadow-2xs'
-                      : 'text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  Single vehicle
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDispatchMode('multi_vehicle')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors flex items-center gap-1 ${
-                    dispatchMode === 'multi_vehicle'
-                      ? 'bg-primary text-white shadow-2xs'
-                      : 'text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  Multi-vehicle fleet
-                </button>
+              <div className="flex flex-wrap gap-1 bg-surface p-1 rounded-lg border border-outline-variant">
+                {([
+                  ['single', 'Single vehicle'],
+                  ['multi_vehicle', 'Multi-vehicle fleet'],
+                  ['hand_delivery', 'Hand Delivery'],
+                ] as const).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={dispatchMode === mode}
+                    onClick={() => setDispatchMode(mode)}
+                    className="px-3 py-2 text-xs font-semibold rounded-md text-on-surface-variant aria-pressed:bg-primary aria-pressed:text-white"
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Single Vehicle Mode Form */}
-            {dispatchMode === 'single' ? (
+            {handDelivery ? null : dispatchMode === 'single' ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-on-surface mb-1">
@@ -1677,18 +1696,18 @@ function DeliveryChallanFormModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => handleSubmit('draft')}
+              hidden={editing && existingChallan?.status !== 'draft'} onClick={() => handleSubmit('draft')}
               className="px-4 py-2 text-xs font-semibold text-on-surface bg-surface-container hover:bg-surface-container-high rounded-lg transition-colors border border-outline-variant"
             >
               Save as Draft
             </button>
             <button
               type="button"
-              onClick={() => handleSubmit('dispatched')}
+              onClick={() => handleSubmit(editing && existingChallan && issued(existingChallan) ? existingChallan.status : 'dispatched')}
               className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-primary hover:bg-primary/90 rounded-lg shadow-sm transition-colors"
             >
               <Truck className="h-4 w-4" />
-              Dispatch<span className="hidden sm:inline"> &amp; Generate Gate Pass</span>
+              {editing && existingChallan && issued(existingChallan) ? 'Save changes' : 'Dispatch & Generate Gate Pass'}
             </button>
           </div>
         </div>

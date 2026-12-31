@@ -1,6 +1,6 @@
 import { amountDue, netSale } from '@/lib/receivables'
 import { Link } from 'react-router-dom'
-import { available, type Bill } from '@/lib/workflows'
+import { quotationAddress, available, type Bill } from '@/lib/workflows'
 import type { DeliveryChallanRecord } from '@/types/transport.types'
 import type { QuotationRecord } from '@/types/sales.types'
 import { useState, useEffect } from 'react'
@@ -20,7 +20,7 @@ import { formatCurrency, formatDate, amountInWords } from '@/lib/formatters'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/cn'
-import { DEFAULT_WAREHOUSE_ID, GST_RATES } from '@/lib/constants'
+import { GST_RATES } from '@/lib/constants'
 import type { Invoice, InvoiceLine, Customer, Item, DocumentStatus, InvoiceType } from '@/types/database.types'
 
 interface InvoiceWithCustomer extends Invoice {
@@ -137,6 +137,7 @@ export function InvoicesPage() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceWithCustomer | null>(null)
   const [editingInvoice, setEditingInvoice] = useState<InvoiceWithCustomer | null>(null)
+  const editLines = useInvoiceLines(editingInvoice?.id || null)
   const [showCreateModal, setShowCreateModal] = useState(false)
 
   const { data: invoices = [], isLoading: invoicesLoading } = useInvoices(companyId)
@@ -157,18 +158,25 @@ export function InvoicesPage() {
       (inv.customer?.name.toLowerCase() ?? '').includes(q) ||
       (inv.notes?.toLowerCase() ?? '').includes(q)
     const matchType = typeFilter === 'all' || inv.type === typeFilter
-    const matchStatus = statusFilter === 'all' || inv.status === statusFilter
+    const matchStatus = statusFilter === 'all' ? inv.status !== 'cancelled' : inv.status === statusFilter
     return matchSearch && matchType && matchStatus
   })
 
   // Aggregates for genuine tax invoices
-  const totalSales = taxInvoices.reduce((s, i) => s + (Number(i.total_amount) || 0), 0)
-  const totalCollected = taxInvoices.reduce((s, i) => s + (Number(i.paid_amount) || 0), 0)
-  const totalOutstanding = taxInvoices.reduce((sum, i) => sum + amountDue(i), 0)
-  const totalOutputGst = taxInvoices.reduce(
+  const activeInvoices = taxInvoices.filter(i => i.status !== 'cancelled')
+  const totalSales = activeInvoices.reduce((s, i) => s + (Number(i.total_amount) || 0), 0)
+  const totalCollected = activeInvoices.reduce((s, i) => s + (Number(i.paid_amount) || 0), 0)
+  const totalOutstanding = activeInvoices.reduce((sum, i) => sum + amountDue(i), 0)
+  const totalOutputGst = activeInvoices.reduce(
     (s, i) => s + (Number(i.cgst_amount) || 0) + (Number(i.sgst_amount) || 0),
     0
   )
+
+  function refreshInventory() {
+    for (const key of ['stock_balances','stock_report_balances','dashboard_stock_balances','item_stock_movements']) {
+      queryClient.invalidateQueries({queryKey:[key,companyId]})
+    }
+  }
 
   // ─── Status Workflow Mutations ─────────────────────────────────────────────
 
@@ -191,14 +199,15 @@ export function InvoicesPage() {
       const { error } = await (supabase.from('invoices') as any)
         .update(updateData)
         .eq('id', invoiceId)
+        .eq('updated_at', selectedInvoice?.updated_at)
+        .eq('status', newStatus === 'approved' ? 'submitted' : 'draft')
+        .select('id').single()
 
       if (error) throw error
     },
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['sales_invoices', companyId] })
-      if (selectedInvoice && selectedInvoice.id === vars.invoiceId) {
-        setSelectedInvoice(prev => (prev ? { ...prev, status: vars.newStatus } : null))
-      }
+      setSelectedInvoice(null)
       toast.success(`Invoice status updated to ${vars.newStatus}`)
     },
     onError: (err: any) => {
@@ -209,73 +218,17 @@ export function InvoicesPage() {
   // Post Invoice: updates status to 'posted' AND deducts finished goods from warehouse
   const postInvoiceMutation = useMutation({
     mutationFn: async (invoice: InvoiceWithCustomer) => {
-      const { data: lines, error: lineErr } = await (supabase
-        .from('invoice_lines') as any)
-        .select('*')
-        .eq('invoice_id', invoice.id)
-
-      if (lineErr) throw lineErr
-      if (!lines || lines.length === 0) {
-        throw new Error('Cannot post invoice with no items')
-      }
-
-      // Mark posted
-      const { error: postErr } = await (supabase.from('invoices') as any)
-        .update({
-          status: 'posted',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', invoice.id)
-
-      if (postErr) throw postErr
-
-      // Deduct stock for each item line
-      for (const line of lines) {
-        const qtyToDeduct = Number(line.qty) || 0
-        if (qtyToDeduct <= 0) continue
-
-        // Record stock movement (sale)
-        await (supabase.from('stock_movements') as any).insert({
-          company_id: companyId,
-          item_id: line.item_id,
-          warehouse_id: DEFAULT_WAREHOUSE_ID,
-          movement_type: 'sale',
-          qty: -qtyToDeduct,
-          ref_doc_type: 'invoice',
-          ref_doc_id: invoice.id,
-          ref_doc_number: invoice.invoice_number,
-          date: invoice.date,
-          notes: `Sales invoice dispatch to ${invoice.customer?.name || 'Customer'} (${invoice.invoice_number})`,
-          created_by: userId,
-        })
-
-        // Deduct from stock_balances
-        const { data: curBal } = await (supabase.from('stock_balances') as any)
-          .select('qty_on_hand')
-          .eq('item_id', line.item_id)
-          .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-          .single()
-
-        if (curBal) {
-          const newQty = Math.max(0, (Number(curBal.qty_on_hand) || 0) - qtyToDeduct)
-          await (supabase.from('stock_balances') as any)
-            .update({
-              qty_on_hand: newQty,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('item_id', line.item_id)
-            .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-        }
-      }
+      const {error} = await (supabase as any).rpc('change_sales_invoice_status', {
+        target:invoice.id, expected:invoice.status, next_status:'posted', version:invoice.updated_at,
+      })
+      if (error) throw error
     },
     onSuccess: (_, invoice) => {
       queryClient.invalidateQueries({ queryKey: ['sales_invoices', companyId] })
-      queryClient.invalidateQueries({ queryKey: ['stock_balances', companyId] })
+      refreshInventory()
       queryClient.invalidateQueries({ queryKey: ['items', companyId] })
       queryClient.invalidateQueries({ queryKey: ['customer_outstanding', companyId] })
-      if (selectedInvoice?.id === invoice.id) {
-        setSelectedInvoice(prev => (prev ? { ...prev, status: 'posted' } : null))
-      }
+      setSelectedInvoice(null)
       toast.success('Invoice posted! Finished goods deducted from warehouse stock.')
     },
     onError: (err: any) => {
@@ -286,69 +239,16 @@ export function InvoicesPage() {
   // Cancel posted invoice: reverses stock deduction
   const cancelInvoiceMutation = useMutation({
     mutationFn: async (invoice: InvoiceWithCustomer) => {
-      const wasPosted = invoice.status === 'posted'
-
-      const { error: cancelErr } = await (supabase.from('invoices') as any)
-        .update({
-          status: 'cancelled',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', invoice.id)
-
-      if (cancelErr) throw cancelErr
-
-      if (wasPosted) {
-        const { data: lines } = await (supabase
-          .from('invoice_lines') as any)
-          .select('*')
-          .eq('invoice_id', invoice.id)
-
-        if (lines) {
-          for (const line of lines) {
-            const qtyToAdd = Number(line.qty) || 0
-
-            // Reversing stock movement
-            await (supabase.from('stock_movements') as any).insert({
-              company_id: companyId,
-              item_id: line.item_id,
-              warehouse_id: DEFAULT_WAREHOUSE_ID,
-              movement_type: 'adjustment',
-              qty: qtyToAdd,
-              ref_doc_type: 'invoice',
-              ref_doc_id: invoice.id,
-              ref_doc_number: invoice.invoice_number,
-              date: new Date().toISOString().split('T')[0],
-              notes: `Cancelled sales invoice ${invoice.invoice_number} - stock restored`,
-              created_by: userId,
-            })
-
-            const { data: curBal } = await (supabase.from('stock_balances') as any)
-              .select('qty_on_hand')
-              .eq('item_id', line.item_id)
-              .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-              .single()
-
-            if (curBal) {
-              const newQty = (Number(curBal.qty_on_hand) || 0) + qtyToAdd
-              await (supabase.from('stock_balances') as any)
-                .update({
-                  qty_on_hand: newQty,
-                  updated_at: new Date().toISOString(),
-                })
-                .eq('item_id', line.item_id)
-                .eq('warehouse_id', DEFAULT_WAREHOUSE_ID)
-            }
-          }
-        }
-      }
+      const {error} = await (supabase as any).rpc('change_sales_invoice_status', {
+        target:invoice.id, expected:invoice.status, next_status:'cancelled', version:invoice.updated_at,
+      })
+      if (error) throw error
     },
     onSuccess: (_, invoice) => {
       queryClient.invalidateQueries({ queryKey: ['sales_invoices', companyId] })
-      queryClient.invalidateQueries({ queryKey: ['stock_balances', companyId] })
+      refreshInventory()
       queryClient.invalidateQueries({ queryKey: ['customer_outstanding', companyId] })
-      if (selectedInvoice?.id === invoice.id) {
-        setSelectedInvoice(prev => (prev ? { ...prev, status: 'cancelled' } : null))
-      }
+      setSelectedInvoice(null)
       toast.success('Invoice cancelled' + (invoice.status === 'posted' ? ' and inventory restored' : ''))
     },
     onError: (err: any) => {
@@ -452,7 +352,7 @@ export function InvoicesPage() {
             aria-label="Filter sales invoices by status"
             className="px-3 py-2 border border-outline-variant rounded-lg text-sm bg-surface focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary"
           >
-            <option value="all">All Statuses ({taxInvoices.length})</option>
+            <option value="all">Active ({activeInvoices.length})</option>
             <option value="draft">Draft</option>
             <option value="submitted">Submitted</option>
             <option value="approved">Approved</option>
@@ -561,6 +461,17 @@ export function InvoicesPage() {
                           <Eye className="h-3.5 w-3.5" />
                           View
                         </button>
+                        {isManager && inv.status !== 'cancelled' && (
+                          inv.paid_amount || inv.credited_amount ? <p className="text-xs">Resolve receipts or credit notes first</p> :
+                          <div className="flex gap-1 justify-center mt-1">
+                            <button className="doc-action" onClick={() => {
+                              if (inv.status !== 'posted' || confirm('Saving changes will restore stock and return this invoice to draft. Continue?')) setEditingInvoice(inv)
+                            }}>Edit</button>
+                            <button className="doc-action" disabled={cancelInvoiceMutation.isPending} onClick={() => {
+                              if (confirm(`Cancel ${inv.invoice_number} and release its quantities? The cancelled voucher stays on file.`)) cancelInvoiceMutation.mutate(inv)
+                            }}>Delete</button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   )
@@ -608,16 +519,22 @@ export function InvoicesPage() {
       )}
 
       {/* Multi-line Create Invoice Modal */}
-      {showCreateModal && isManager && (
+      {editingInvoice && !editLines.data && <div role="status">{editLines.error ? 'Failed to load invoice lines.' : 'Loading lines…'}
+        <button className="doc-action" onClick={() => setEditingInvoice(null)}>Close</button></div>}
+      {(showCreateModal || (editingInvoice && editLines.data)) && isManager && (
         <CreateSalesInvoiceModal
           companyId={companyId}
           userId={userId}
           existingInvoiceCount={invoices.length}
+          initial={editingInvoice} initialLines={editingInvoice ? editLines.data : undefined}
           customers={customers}
           items={items}
-          onClose={() => setShowCreateModal(false)}
+          onClose={() => {setEditingInvoice(null); setShowCreateModal(false)}}
           onSuccess={() => {
             setShowCreateModal(false)
+            setEditingInvoice(null)
+            queryClient.invalidateQueries({queryKey:['invoice_lines']})
+            refreshInventory()
             queryClient.invalidateQueries({ queryKey: ['sales_invoices', companyId] })
           }}
         />
@@ -631,6 +548,9 @@ export function InvoicesPage() {
 type InvoiceSource = {
   customer: string
   name: string
+  billing?: string
+  billingName?: string
+  consignee?: string
   site?: string
   ref: string
   lines: ReturnType<typeof available>
@@ -651,7 +571,10 @@ export function LinkedInvoice({ docs, bills, challans = [], onClose }: {
   const [source] = useState(() => ({
     customer: docs[0].customer_id || '',
     name: docs[0].customer_name,
-    site: [...new Set(docs.map(d => d.site_address).filter(Boolean))].join(', '),
+    billing: 'quote_number' in docs[0] ? quotationAddress(docs[0],'billing') : docs[0].billing_address,
+    billingName: docs[0].billing_name,
+    consignee: 'quote_number' in docs[0] ? docs[0].shipping_name : docs[0].consignee_name,
+    site: [...new Set(docs.map(d => ('quote_number' in d && quotationAddress(d,'shipping')) || d.site_address).filter(Boolean))].join(', '),
     ref: docs.map(d => 'quote_number' in d ? d.quote_number : d.challan_number).join(', '),
     vehicle: docs.map(d => 'vehicle_number' in d ? d.vehicle_number : '').filter(Boolean).join(', '),
     lines: docs.flatMap(d => available(d,bills,challans)),
@@ -665,6 +588,8 @@ export function LinkedInvoice({ docs, bills, challans = [], onClose }: {
 }
 
 interface CreateSalesInvoiceModalProps {
+  initial?: InvoiceWithCustomer | null
+  initialLines?: InvoiceLineWithItem[]
   source?: InvoiceSource
   companyId: string
   userId: string
@@ -676,7 +601,7 @@ interface CreateSalesInvoiceModalProps {
 }
 
 function CreateSalesInvoiceModal({
-  source,
+  source, initial, initialLines,
   companyId,
   userId,
   existingInvoiceCount,
@@ -685,14 +610,24 @@ function CreateSalesInvoiceModal({
   onClose,
   onSuccess,
 }: CreateSalesInvoiceModalProps) {
-  const [customerId, setCustomerId] = useState(source?.customer ?? customers[0]?.id ?? '')
-  const [type, setType] = useState<InvoiceType>('gst')
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0])
-  const [dueDate, setDueDate] = useState('')
-  const [vehicleNumber, setVehicleNumber] = useState(source?.vehicle || '')
-  const [lrNumber, setLrNumber] = useState('')
-  const [ewayNumber, setEwayNumber] = useState('')
-  const [notes, setNotes] = useState(source?.site || '')
+  const [customerId, setCustomerId] = useState(initial?.customer_id ?? source?.customer ?? customers[0]?.id ?? '')
+  const [type, setType] = useState<InvoiceType>(initial?.type || 'gst')
+  const [date, setDate] = useState(initial?.date || new Date().toLocaleDateString('en-CA'))
+  const [dueDate, setDueDate] = useState(initial?.due_date || '')
+  const linked = !!source || !!initial?.allocations?.length
+  const legacyLink = !!initial?.allocations?.length && initialLines?.some(l => !l.source_key)
+  const customer = customers.find(c => c.id === customerId)
+  const [billing,setBilling] = useState(initial?.billing_address || source?.billing || '')
+  const [shipping,setShipping] = useState(initial?.shipping_address || source?.site || '')
+  const [billName,setBillName] = useState(initial?.billing_name || source?.billingName || '')
+  const [consignee,setConsignee] = useState(initial?.consignee_name || source?.consignee || '')
+  const defaultAddress = [customer?.address,customer?.city,customer?.state].filter(Boolean).join(', ')
+  const memo = initial?.notes?.split(' | ') || []
+  const field = (prefix:string) => memo.find(m => m.startsWith(prefix))?.slice(prefix.length)
+  const [vehicleNumber, setVehicleNumber] = useState(field('Vehicle: ') || source?.vehicle || '')
+  const [lrNumber, setLrNumber] = useState(field('LR: ') || '')
+  const [ewayNumber, setEwayNumber] = useState(field('Eway: ') || '')
+  const [notes, setNotes] = useState(memo.filter(m => !/^(Vehicle|LR|Eway): /.test(m)).join(' | '))
 
   // Sequence generator
   const now = new Date()
@@ -701,13 +636,15 @@ function CreateSalesInvoiceModal({
   const fy = `${year}${nextYear}`
   const prefix = type === 'proforma' ? 'PRO' : 'INV'
   const generatedNumber = `${prefix}-${fy}-${String(existingInvoiceCount + 1).padStart(4, '0')}`
-  const [invoiceNumber, setInvoiceNumber] = useState(generatedNumber)
+  const [invoiceNumber, setInvoiceNumber] = useState(initial?.invoice_number || generatedNumber)
 
   // Filter finished goods primarily
   const finishedGoods = items.filter(i => i.type === 'finished_good')
   const defaultItem = finishedGoods[0] || items[0]
 
-  const [lines, setLines] = useState<SalesInvoiceFormLine[]>(source?.lines ?? [
+  const [lines, setLines] = useState<SalesInvoiceFormLine[]>(initialLines?.map(l => ({
+    id:l.id,item_id:l.item_id || '',description:l.description || l.item?.name || '',qty:l.qty,rate:l.rate,gst_rate:l.gst_rate,
+  })) ?? source?.lines ?? [
     {
       id: 'l-1',
       item_id: defaultItem?.id || '',
@@ -822,6 +759,10 @@ function CreateSalesInvoiceModal({
 
       const header = {
           company_id: companyId,
+          billing_address:billing.trim() || defaultAddress || null,
+          shipping_address:shipping.trim() || billing.trim() || defaultAddress || null,
+          billing_name:billName.trim() || customer?.name || null,
+          consignee_name:consignee.trim() || billName.trim() || customer?.name || null,
           invoice_number: invoiceNumber.trim(),
           type: type,
           customer_id: customerId,
@@ -844,6 +785,7 @@ function CreateSalesInvoiceModal({
         const taxable = q * r
         const tax = type === 'gst' ? taxable * (l.gst_rate / 100) : 0
         return {
+          id:l.id, source_key:initialLines?.find(line => line.id === l.id)?.source_key,
           ...(source && {source_key:l.id, available_qty:source.lines.find(row => row.id === l.id)?.qty}),
           item_id: l.item_id,
           description: l.description.trim() || null,
@@ -857,7 +799,12 @@ function CreateSalesInvoiceModal({
         }
       })
 
-      if (source) {
+      if (initial) {
+        const { error } = await (supabase as any).rpc('revise_sales_invoice', {
+          header:{...header,id:initial.id,updated_at:initial.updated_at},entries:linesToInsert,
+        })
+        if (error) throw error
+      } else if (source) {
         const { error } = await (supabase as any).rpc('convert_sales_document', {
           header, entries: linesToInsert,
           previous: source.lines.map(l => ({key:l.id, used: l.used})),
@@ -867,11 +814,11 @@ function CreateSalesInvoiceModal({
         const { data, error } = await (supabase.from('invoices') as any).insert(header).select().single()
         if (error) throw error
         const { error: lineError } = await (supabase.from('invoice_lines') as any)
-          .insert(linesToInsert.map(l => ({...l, invoice_id:data.id})))
+          .insert(linesToInsert.map(({id,source_key,...l}) => ({...l, invoice_id:data.id})))
         if (lineError) throw lineError
       }
 
-      toast.success('Sales invoice draft created successfully')
+      toast.success(initial ? 'Changes saved as a draft' : 'Sales invoice draft created successfully')
       onSuccess()
     } catch (err: any) {
       toast.error(err.message || 'Failed to create sales invoice')
@@ -885,7 +832,7 @@ function CreateSalesInvoiceModal({
       <div className="bg-surface rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-outline-variant my-8">
         <div className="flex items-center justify-between p-5 border-b border-outline-variant sticky top-0 bg-surface z-10">
           <div>
-            <h2 className="text-lg font-bold text-on-surface">Create Sales Invoice</h2>
+            <h2 className="text-lg font-bold text-on-surface">{initial ? 'Edit Sales Invoice' : 'Create Sales Invoice'}</h2>
             <p className="text-xs text-outline mt-0.5">
               {source ? 'From ' + source.ref + ' · Review remaining quantities before saving.' : 'Stock is deducted when the invoice is posted.'}
             </p>
@@ -906,9 +853,12 @@ function CreateSalesInvoiceModal({
                 Select Customer <span className="text-red-500">*</span>
               </label>
               <select
-                disabled={!!source?.customer}
+                disabled={linked && !!customerId}
                 value={customerId}
-                onChange={e => setCustomerId(e.target.value)}
+                onChange={e => {
+                  setCustomerId(e.target.value)
+                  setBilling(''); setShipping(''); setBillName(''); setConsignee('')
+                }}
                 required
                 className="w-full px-3 py-2 text-sm bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary"
               >
@@ -947,7 +897,7 @@ function CreateSalesInvoiceModal({
               <input
                 type="text"
                 required
-                value={invoiceNumber}
+                readOnly={!!initial} value={invoiceNumber}
                 onChange={e => setInvoiceNumber(e.target.value)}
                 className="w-full px-3 py-2 text-sm font-mono bg-surface border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
@@ -1030,6 +980,18 @@ function CreateSalesInvoiceModal({
               />
             </div>
           </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <fieldset className="space-y-2 min-w-0">
+              <legend className="font-semibold">Bill To</legend>
+              <input aria-label="Billing name" className="erp-field" value={billName} placeholder={customer?.name || 'Customer name'} onChange={e => setBillName(e.target.value)} />
+              <textarea aria-label="Billing address" className="erp-field" rows={2} value={billing} placeholder={defaultAddress || 'Billing address'} onChange={e => setBilling(e.target.value)} />
+            </fieldset>
+            <fieldset className="space-y-2 min-w-0">
+              <legend className="font-semibold">Ship To</legend>
+              <input aria-label="Consignee name" className="erp-field" value={consignee} placeholder={billName || customer?.name || 'Consignee name'} onChange={e => setConsignee(e.target.value)} />
+              <textarea aria-label="Shipping address" className="erp-field" rows={2} value={shipping} placeholder={billing || defaultAddress || 'Same as billing'} onChange={e => setShipping(e.target.value)} />
+            </fieldset>
+          </div>
 
           {/* Line items */}
           <div className="space-y-2 pt-2">
@@ -1039,7 +1001,7 @@ function CreateSalesInvoiceModal({
               </label>
               <button
                 type="button"
-                disabled={!!source} hidden={!!source} onClick={handleAddLine}
+                disabled={linked} hidden={linked} onClick={handleAddLine}
                 className="text-xs font-semibold text-primary hover:text-primary/80 flex items-center gap-1"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -1072,7 +1034,7 @@ function CreateSalesInvoiceModal({
                       <tr key={line.id} className="hover:bg-background/40">
                         <td data-label="Product (Finished Good)" className="p-2">
                           <select aria-label="Product (Finished Good)"
-                            disabled={!!source} value={line.item_id}
+                            disabled={linked} value={line.item_id}
                             onChange={e => handleLineChange(idx, 'item_id', e.target.value)}
                             required
                             className="w-full px-2 py-1.5 text-xs bg-surface border border-outline-variant rounded-md focus:ring-1 focus:ring-primary"
@@ -1092,7 +1054,7 @@ function CreateSalesInvoiceModal({
                             aria-label={'Invoice quantity for ' + line.description}
                             step="any"
                             min="0" max={origin?.qty}
-                            value={line.qty}
+                            readOnly={legacyLink} value={line.qty}
                             onChange={e =>
                               handleLineChange(
                                 idx,
@@ -1145,7 +1107,7 @@ function CreateSalesInvoiceModal({
                           <button aria-label="Remove line"
                             type="button"
                             onClick={() => handleRemoveLine(idx)}
-                            disabled={lines.length === 1}
+                            disabled={legacyLink || lines.length === 1}
                             className="p-1 text-outline hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed rounded"
                             title="Remove line"
                           >
