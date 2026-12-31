@@ -1,3 +1,4 @@
+import { Letterhead } from '@/components/print/PrintBrand'
 import { useState, useMemo } from 'react'
 import { Printer, Copy, Check, X, Maximize2, Minimize2 } from 'lucide-react'
 import { formatDate } from '@/lib/formatters'
@@ -84,28 +85,6 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-hidden">
-      <style>{`
-        @media print {
-          @page { size: A4 portrait; margin: 0mm !important; }
-          html, body { margin: 0 !important; padding: 0 !important; background: #fff !important;
-            -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          body * { visibility: hidden !important; }
-          #printable-challan, #printable-challan * { visibility: visible !important; }
-          #printable-challan {
-            position: absolute !important; left: 7mm !important; top: 7mm !important;
-            right: 7mm !important; width: calc(100% - 14mm) !important;
-            max-width: calc(100% - 14mm) !important;
-            height: calc(297mm - 14mm) !important; min-height: calc(297mm - 14mm) !important;
-            margin: 0 !important; padding: 0 !important; border: 2px solid #000 !important;
-            box-shadow: none !important; background: #fff !important; color: #000 !important;
-            box-sizing: border-box !important; display: flex !important; flex-direction: column !important;
-            justify-content: space-between !important; page-break-inside: avoid !important;
-          }
-          #printable-challan table { border-collapse: collapse !important; width: 100% !important; }
-          #printable-challan th, #printable-challan td { border-color: #000 !important; }
-          .no-print { display: none !important; }
-        }
-      `}</style>
 
       <div className="bg-surface rounded-2xl shadow-2xl max-w-4xl w-full h-[94vh] flex flex-col border border-outline-variant overflow-hidden">
         {/* Top Controls */}
@@ -162,127 +141,17 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
         </div>
 
         {/* Scrollable Document Area */}
-        <div className="flex-1 overflow-y-auto p-2 sm:p-5 bg-slate-200/80 dark:bg-slate-950 flex justify-center items-start">
+        <div className="paper-scroll flex-1 overflow-y-auto p-2 sm:p-5 bg-slate-200/80 dark:bg-slate-950 flex justify-center items-start">
           <div
-            id="printable-challan"
-            className={`bg-white text-black w-full max-w-[760px] min-h-[980px] shadow-2xl border-2 border-black text-[10px] leading-tight font-sans box-border flex flex-col justify-between transition-transform origin-top ${
+            data-paper="trade" data-layout="dispatch" id="printable-challan"
+            className={`bg-white text-black w-full max-w-[760px] shadow-2xl border-2 border-black text-[10px] leading-tight font-sans box-border flex flex-col justify-between transition-transform origin-top ${
               fitToScreen ? 'scale-[0.78] sm:scale-[0.82] -mb-40' : ''
             }`}
           >
             <div className="flex-1 flex flex-col">
-              {/* 1. Header Banner */}
-              <div className="border-b-2 border-black p-2 bg-slate-50 flex justify-between items-center shrink-0">
-                <div className="w-48 text-[9px] font-bold text-black uppercase tracking-wider">
-                  {isMultiVehicle ? 'FLEET DISPATCH & LOAD PASS' : 'DISPATCH PASS & LOAD SLIP'}
-                </div>
-                <div className="text-center flex-1">
-                  <h1 className="text-base sm:text-lg font-black tracking-widest uppercase text-center">
-                    DELIVERY CHALLAN
-                  </h1>
-                  <span className="text-[8px] font-semibold tracking-wider text-slate-700 block uppercase">
-                    (ISSUED UNDER RULE 55 OF CGST / SGST RULES, 2017)
-                  </span>
-                </div>
-                <div className="w-48 text-right font-bold text-[9.5px] uppercase tracking-wider text-black">
-                  {copyType}
-                </div>
-              </div>
-
-              {/* Reason for Transportation & Place of Supply Bar */}
-              <div className="border-b border-black px-2.5 py-1 bg-slate-100 flex justify-between items-center text-[8.5px] font-medium text-black shrink-0">
-                <div>
-                  <span className="text-black/70 font-semibold uppercase">Reason for Transportation: </span>
-                  <span className="font-bold uppercase text-black">{challanTypeLabel}</span>
-                </div>
-                <div>
-                  <span className="text-black/70 font-semibold uppercase">Place of Supply: </span>
-                  <span className="font-bold text-black">{challan.place_of_supply || '19 - West Bengal'}</span>
-                </div>
-              </div>
-
-              {/* 2. Company Info (Left) & Challan Metadata (Right) */}
-              <div className="grid grid-cols-12 border-b border-black shrink-0">
-                <div className="col-span-7 p-2.5 flex items-start gap-3 border-r border-black">
-                  <div className="shrink-0 w-20 flex flex-col items-center justify-start pt-1">
-                    <img
-                      src={company.logo_url || '/logo.png'}
-                      alt={company.name}
-                      className="w-20 h-auto object-contain"
-                      onError={e => { (e.target as HTMLElement).style.display = 'none' }}
-                    />
-                    {company.tagline && (
-                      <span className="text-[6.5px] text-center font-bold tracking-tighter text-blue-900 mt-1 uppercase leading-tight">
-                        {company.tagline}
-                      </span>
-                    )}
-                  </div>
-                  <div className="space-y-0.5 flex-1 min-w-0">
-                    <h2 className="text-xs font-black tracking-wider uppercase text-black leading-none mb-0.5">
-                      {company.name}
-                    </h2>
-                    <p className="text-[9px] text-black leading-tight">
-                      {company.address}<br />
-                      {company.city}, {company.state} - {company.pincode}
-                    </p>
-                    <p className="font-bold text-[9.5px] text-black pt-0.5">
-                      GSTIN : <span className="font-mono">{company.gstin}</span>
-                    </p>
-                    <p className="text-[8.5px]">
-                      {company.udyam_reg && <><span className="font-semibold">UDYAM:</span> {company.udyam_reg} · </>}
-                      {company.bis_license && <><span className="font-semibold">BIS Lic:</span> {company.bis_license}</>}
-                    </p>
-                    <p className="text-[8.5px]">
-                      {company.contact_person && <><span className="font-semibold">Dispatch Incharge:</span> {company.contact_person} · </>}
-                      <span className="font-semibold">Phone:</span> {company.phone}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="col-span-5 flex flex-col justify-between">
-                  <div className="grid grid-cols-2 border-b border-black">
-                    <div className="p-2 border-r border-black">
-                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">Challan No.</span>
-                      <strong className="text-xs font-black">{challan.challan_number}</strong>
-                    </div>
-                    <div className="p-2">
-                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">Challan Date</span>
-                      <span className="font-bold text-xs">{formatDate(challan.date)}</span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 border-b border-black">
-                    <div className="p-2 border-r border-black">
-                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">
-                        {handDelivery ? 'Delivery Mode' : isMultiVehicle ? 'Fleet Vehicles' : 'Vehicle No.'}
-                      </span>
-                      <strong className="text-xs font-mono font-black">
-                        {handDelivery ? 'Hand Delivery' : isMultiVehicle ? `${vehicles.length} Trucks Combined` : challan.vehicle_number}
-                      </strong>
-                    </div>
-                    <div className="p-2">
-                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">L.R. / GR No.</span>
-                      <span className="font-bold text-xs font-mono">{challan.lr_number || '—'}</span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2">
-                    <div className="p-2 border-r border-black">
-                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">E-Way Bill No.</span>
-                      <span className="font-bold text-xs font-mono">{challan.eway_bill_number || '—'}</span>
-                    </div>
-                    <div className="p-2">
-                      <span className="text-[8.5px] text-black/70 block uppercase font-medium">Order / Inv Ref</span>
-                      <span className="font-bold text-xs font-mono">
-                        {challan.invoice_ref || challan.order_ref || 'DIRECT DISPATCH'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. Consignee / Delivery Address & Transporter Details */}
-              <div className="grid grid-cols-12 border-b border-black shrink-0">
-                <div className="col-span-7 p-2.5 border-r border-black">
+              <Letterhead title="Delivery Challan" copy={copyType} />
+              <div className="document-details dispatch">
+                <div className="p-2.5">
                   <span className="text-[8.5px] text-black/70 block uppercase font-bold tracking-wider mb-0.5">
                     CONSIGNEE / DELIVER TO (BUYER):
                   </span>
@@ -301,111 +170,116 @@ export function DeliveryChallanPrintModal({ challan, onClose }: DeliveryChallanP
                     </div>
                   )}
                 </div>
+                <div>
+                  <div className="document-meta">
+                    <div className="grid grid-cols-2 border-b border-black">
+                      <div className="p-2 border-r border-black">
+                        <span className="text-[8.5px] text-black/70 block uppercase font-medium">Challan No.</span>
+                        <strong className="text-xs font-black">{challan.challan_number}</strong>
+                      </div>
+                      <div className="p-2">
+                        <span className="text-[8.5px] text-black/70 block uppercase font-medium">Challan Date</span>
+                        <span className="font-bold text-xs">{formatDate(challan.date)}</span>
+                      </div>
+                    </div>
 
-                <div className="col-span-5 p-2.5 flex flex-col justify-between">
-                  <div>
-                    <span className="text-[8.5px] text-black/70 block uppercase font-bold tracking-wider mb-0.5">
-                      {handDelivery ? 'DELIVERY MODE' : isMultiVehicle ? 'PRIMARY CARRIER & FLEET:' : 'TRANSPORT & DRIVER:'}
-                    </span>
-                    <strong className="text-[10px] uppercase block font-black">
-                      {handDelivery ? 'Hand Delivery' : challan.transporter_name || 'Direct Factory Logistics'}
-                    </strong>
-                    {handDelivery ? null : !isMultiVehicle ? (
-                      <div className="text-[9px] leading-tight text-black mt-0.5">
-                        Driver: <span className="font-semibold">{challan.driver_name || 'Self / Company Driver'}</span>
-                        {challan.driver_phone && <> ({challan.driver_phone})</>}
+                    <div className="grid grid-cols-2 border-b border-black">
+                      <div className="p-2 border-r border-black">
+                        <span className="text-[8.5px] text-black/70 block uppercase font-medium">
+                          {handDelivery ? 'Delivery Mode' : isMultiVehicle ? 'Fleet Vehicles' : 'Vehicle No.'}
+                        </span>
+                        <strong className="text-xs font-mono font-black">
+                          {handDelivery ? 'Hand Delivery' : isMultiVehicle ? `${vehicles.length} Trucks Combined` : challan.vehicle_number}
+                        </strong>
                       </div>
-                    ) : (
-                      <div className="text-[8.5px] text-blue-900 font-bold mt-0.5">
-                        Multi-Vehicle Convoy: See Breakdown Below ({vehicles.length} Trucks)
+                      <div className="p-2">
+                        <span className="text-[8.5px] text-black/70 block uppercase font-medium">L.R. / GR No.</span>
+                        <span className="font-bold text-xs font-mono">{challan.lr_number || '—'}</span>
                       </div>
-                    )}
+                    </div>
+
+                    <div className="grid grid-cols-2">
+                      <div className="p-2 border-r border-black">
+                        <span className="text-[8.5px] text-black/70 block uppercase font-medium">E-Way Bill No.</span>
+                        <span className="font-bold text-xs font-mono">{challan.eway_bill_number || '—'}</span>
+                      </div>
+                      <div className="p-2">
+                        <span className="text-[8.5px] text-black/70 block uppercase font-medium">Order / Inv Ref</span>
+                        <span className="font-bold text-xs font-mono">
+                          {challan.invoice_ref || challan.order_ref || 'DIRECT DISPATCH'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-[8px] text-black/70 border-t border-black/40 pt-1 mt-1">
-                    <span className="font-semibold">Dispatch Point: </span>Factory Gate, Amdanga NH-34
+                  <div className="p-2.5 flex flex-col justify-between">
+                    <div>
+                      <span className="text-[8.5px] text-black/70 block uppercase font-bold tracking-wider mb-0.5">
+                        {handDelivery ? 'DELIVERY MODE' : isMultiVehicle ? 'PRIMARY CARRIER & FLEET:' : 'TRANSPORT & DRIVER:'}
+                      </span>
+                      <strong className="text-[10px] uppercase block font-black">
+                        {handDelivery ? 'Hand Delivery' : challan.transporter_name || 'Direct Factory Logistics'}
+                      </strong>
+                      {handDelivery ? null : !isMultiVehicle ? (
+                        <div className="text-[9px] leading-tight text-black mt-0.5">
+                          Driver: <span className="font-semibold">{challan.driver_name || 'Self / Company Driver'}</span>
+                          {challan.driver_phone && <> ({challan.driver_phone})</>}
+                        </div>
+                      ) : (
+                        <div className="text-[8.5px] text-blue-900 font-bold mt-0.5">
+                          Multi-Vehicle Convoy: See Breakdown Below ({vehicles.length} Trucks)
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-[8px] text-black/70 border-t border-black/40 pt-1 mt-1">
+                      <span className="font-semibold">Dispatch Point: </span>Factory Gate, Amdanga NH-34
+                    </div>
                   </div>
+                </div>
+              </div>
+              <div className="border-b border-black px-2.5 py-1 bg-slate-100 flex justify-between items-center text-[8.5px] font-medium text-black shrink-0">
+                <div>
+                  <span className="text-black/70 font-semibold uppercase">Reason for Transportation: </span>
+                  <span className="font-bold uppercase text-black">{challanTypeLabel}</span>
+                </div>
+                <div>
+                  <span className="text-black/70 font-semibold uppercase">Place of Supply: </span>
+                  <span className="font-bold text-black">{challan.place_of_supply || '19 - West Bengal'}</span>
                 </div>
               </div>
 
               {/* 4. Table: Line Items */}
-              <div className="flex-1 flex flex-col">
-                <table className="w-full flex-1 h-full border-collapse text-[9px]">
+              <div className="item-register">
+                <table data-items="" className="text-center">
                   <thead>
-                    <tr className="border-b border-black bg-slate-100 font-bold text-black uppercase tracking-wider text-[8px]">
-                      <th className="py-1 px-1 border-r border-black text-center w-8">#</th>
-                      <th className="py-1 px-2 border-r border-black text-left">Description of Concrete Products</th>
-                      <th className="py-1 px-1 border-r border-black text-center w-14">HSN</th>
-                      <th className="py-1 px-2 border-r border-black text-left w-24">Packaging</th>
-                      <th className="py-1 px-2 border-r border-black text-right w-16">Dispatch Qty</th>
-                      <th className="py-1 px-1 border-r border-black text-center w-12">Unit</th>
-                      <th className="py-1 px-1.5 border-r border-black text-right w-16">Rate (₹)</th>
-                      <th className="py-1 px-2 border-r border-black text-right w-20">Taxable (₹)</th>
-                      <th className="py-1 px-2 text-left">Remarks / Grade</th>
+                    <tr>
+                      <th className="w-10">No.</th><th>Product Name</th>
+                      <th className="w-32">HSN Code</th><th className="w-28">Quantity</th><th className="w-14">UOM</th>
                     </tr>
                   </thead>
                   <tbody>
                     {lines.map((line, idx) => (
-                      <tr key={line.id || idx} className="align-top">
-                        <td className="py-1.5 px-1 border-r border-black text-center font-mono text-[8px]">{idx + 1}</td>
-                        <td className="py-1.5 px-2 border-r border-black font-bold uppercase">
-                          {line.item_name}
+                      <tr key={line.id || idx}>
+                        <td>{idx + 1}</td>
+                        <td className="text-left">
+                          <b>{line.item_name}</b>
+                          {line.remarks && <div className="italic">{line.remarks}</div>}
+                          {line.packages && <div>{line.packages}</div>}
+                          {!!line.unit_rate && <div>Rate ₹{line.unit_rate}</div>}
+                          {!!line.taxable_amount && <div>Taxable ₹{line.taxable_amount.toLocaleString('en-IN')}</div>}
                         </td>
-                        <td className="py-1.5 px-1 border-r border-black text-center font-mono text-[8px]">
-                          {line.hsn_code || '6810'}
-                        </td>
-                        <td className="py-1.5 px-2 border-r border-black text-[8.5px]">
-                          {line.packages || 'Standard Load'}
-                        </td>
-                        <td className="py-1.5 px-2 border-r border-black text-right font-mono font-black text-[10px]">
-                          {line.dispatch_qty}
-                        </td>
-                        <td className="py-1.5 px-1 border-r border-black text-center uppercase text-[8px]">
-                          {line.item_unit}
-                        </td>
-                        <td className="py-1.5 px-1.5 border-r border-black text-right font-mono text-[8.5px]">
-                          {line.unit_rate ? `₹${line.unit_rate}` : '—'}
-                        </td>
-                        <td className="py-1.5 px-2 border-r border-black text-right font-mono font-semibold text-[8.5px]">
-                          {line.taxable_amount ? `₹${line.taxable_amount.toLocaleString('en-IN')}` : '—'}
-                        </td>
-                        <td className="py-1.5 px-2 text-[8px] text-black/80">
-                          {line.remarks || 'Standard BIS M-35/M-40 grade'}
-                        </td>
+                        <td>{line.hsn_code || '6810'}</td>
+                        <td>{line.dispatch_qty}</td>
+                        <td>{line.item_unit}</td>
                       </tr>
                     ))}
-
-                    {/* Filler row to stretch vertical column lines down to Total Consignment */}
-                    <tr className="h-full">
-                      <td className="border-r border-black"></td>
-                      <td className="border-r border-black"></td>
-                      <td className="border-r border-black"></td>
-                      <td className="border-r border-black"></td>
-                      <td className="border-r border-black"></td>
-                      <td className="border-r border-black"></td>
-                      <td className="border-r border-black"></td>
-                      <td className="border-r border-black"></td>
-                      <td></td>
+                    <tr className="border-t-2 font-bold">
+                      <td colSpan={3} className="text-right">
+                        {totalTaxable > 0 && <span className="float-left">Taxable ₹{totalTaxable.toLocaleString('en-IN')}</span>}
+                        Total
+                      </td>
+                      <td>{totalQty}</td><td />
                     </tr>
                   </tbody>
-                  <tfoot>
-                    {/* Total Row */}
-                    <tr className="border-t-2 border-black font-bold text-[10px] bg-slate-100">
-                      <td colSpan={4} className="py-1.5 px-3 text-right uppercase tracking-wider border-r border-black">
-                        TOTAL CONSIGNMENT
-                      </td>
-                      <td className="py-1.5 px-2 text-right font-mono font-black text-xs border-r border-black">
-                        {totalQty}
-                      </td>
-                      <td className="border-r border-black"></td>
-                      <td className="border-r border-black"></td>
-                      <td className="py-1.5 px-2 text-right font-mono font-black text-[9.5px] border-r border-black">
-                        {totalTaxable > 0 ? `₹${totalTaxable.toLocaleString('en-IN')}` : '—'}
-                      </td>
-                      <td className="py-1.5 px-2 text-[8px] uppercase font-bold text-slate-700">
-                        Total {lines.length} Line Items
-                      </td>
-                    </tr>
-                  </tfoot>
                 </table>
 
                 {/* 5. Multi-Vehicle Fleet Manifest Table (When multiple vehicles combined) */}

@@ -1,3 +1,4 @@
+import { PrintBrand } from '@/components/print/PrintBrand'
 import { batchCost, productionCosts, productionToday } from '@/lib/productionCost'
 import { downloadCsv } from '@/lib/reports'
 import { useState, useMemo } from 'react'
@@ -13,7 +14,6 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { formatDate, toInputDate, formatNumber, formatCurrency } from '@/lib/formatters'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCompany } from '@/contexts/CompanyContext'
 import type { ProductionOrder, BOM, Item, BOMLine } from '@/types/database.types'
 
 interface ProductionOrderWithDetails extends ProductionOrder {
@@ -32,7 +32,6 @@ function getDefaultDates() {
 
 export function ProductionReportPage() {
   const { user } = useAuth()
-  const { company } = useCompany()
   const companyId = user?.company_id || ''
 
   const defaults = getDefaultDates()
@@ -210,15 +209,9 @@ export function ProductionReportPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <style>{`
-        @media print {
-          @page { size: A4 portrait; margin: 8mm; }
-          html, body { background: #fff !important; color: #000 !important; }
-          .no-print { display: none !important; }
-          .print-block { break-inside: avoid; }
-        }
-      `}</style>
+    <div data-report="ProductionReport" className="space-y-6">
+      <div className="hidden print:block"><PrintBrand title="Production register" detail={`${formatDate(fromDate)} to ${formatDate(toDate)}`} /></div>
+
 
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 no-print">
@@ -410,29 +403,6 @@ export function ProductionReportPage() {
             </button>
           )
         })}
-      </div>
-
-      {/* Print Document Header (Visible when printing) */}
-      <div className="hidden print:block border-b-2 border-black pb-4 mb-4">
-        <div className="flex justify-between items-start">
-          <div>
-            <h1 className="text-xl font-black uppercase tracking-tight text-black">
-              {company?.name || 'DD ENTERPRISE'}
-            </h1>
-            <p className="text-xs text-slate-700 font-semibold">
-              Concrete Paver Block &amp; Precast Tiles Manufacturing Plant
-            </p>
-            <p className="text-[10px] text-slate-600">
-              {company?.address || 'Factory Site, Nadia, West Bengal'}
-            </p>
-          </div>
-          <div className="text-right">
-            <div className="border border-black px-2 py-0.5 text-xs font-black uppercase">
-              PLANT MANUFACTURING REGISTER
-            </div>
-            <p className="text-xs font-mono mt-1">Period: {formatDate(fromDate)} to {formatDate(toDate)}</p>
-          </div>
-        </div>
       </div>
 
       {activeTab === 'daily' && (

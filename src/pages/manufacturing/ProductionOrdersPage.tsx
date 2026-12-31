@@ -175,7 +175,7 @@ export function ProductionOrdersPage() {
       const legacyUsage = order.material_usage?.length ? undefined : await queryClient.fetchQuery(usageQuery(order))
       if (action==='pdf') {
         const product = order.product ?? order.bom?.finished_good
-        await downloadProductionPdf(company.name,order,[product?.name,product?.sku].filter(Boolean).join(' / ') || '-',
+        await downloadProductionPdf(company,order,[product?.name,product?.sku].filter(Boolean).join(' / ') || '-',
           order.material_usage?.length ? order.material_usage : legacyUsage || [])
       } else {
         if (legacyUsage && !legacyUsage.length) return toast.error('No recorded stock usage for this batch.')

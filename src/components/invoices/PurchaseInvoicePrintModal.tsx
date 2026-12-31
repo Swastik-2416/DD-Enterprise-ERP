@@ -1,3 +1,4 @@
+import { Issuer } from '@/components/print/PrintBrand'
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { Printer, Copy, Check, X, ChevronDown, ChevronUp, Maximize2, Minimize2 } from 'lucide-react'
 import { formatDate, amountInWords } from '@/lib/formatters'
@@ -44,7 +45,6 @@ export function PurchaseInvoicePrintModal({ invoice, lines, onClose }: PurchaseI
   const termsDetail = parsedMeta?.terms_detail || ''
   const displayNotes = parsedMeta?.display_notes || (!parsedMeta ? invoice.notes : '')
 
-  const spacerCount = Math.max(3, 8 - lines.length)
 
   // ── Grouped HSN tax lines ─────────────────────────────────────────────────
   const hsnGroups = useMemo(() => {
@@ -83,31 +83,6 @@ export function PurchaseInvoicePrintModal({ invoice, lines, onClose }: PurchaseI
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-hidden">
-
-      {/* ── Print CSS (A4, zero margins, suppress browser headers) ── */}
-      <style>{`
-        @media print {
-          @page { size: A4 portrait; margin: 0mm !important; }
-          html, body { margin: 0 !important; padding: 0 !important; background: #fff !important;
-            -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          body * { visibility: hidden !important; }
-          #printable-purchase-bill, #printable-purchase-bill * { visibility: visible !important; }
-          #printable-purchase-bill {
-            position: absolute !important; left: 7mm !important; top: 7mm !important;
-            right: 7mm !important; width: calc(100% - 14mm) !important;
-            max-width: calc(100% - 14mm) !important;
-            height: calc(297mm - 14mm) !important; min-height: calc(297mm - 14mm) !important;
-            margin: 0 !important; padding: 0 !important; border: 2px solid #000 !important;
-            box-shadow: none !important; background: #fff !important; color: #000 !important;
-            box-sizing: border-box !important; display: flex !important; flex-direction: column !important;
-            justify-content: space-between !important; page-break-inside: avoid !important;
-          }
-          #printable-purchase-bill table { border-collapse: collapse !important; width: 100% !important; }
-          #printable-purchase-bill th, #printable-purchase-bill td { border-color: #000 !important; }
-          .no-print { display: none !important; }
-        }
-      `}</style>
-
       {/* ── Modal Shell ── */}
       <div className="bg-surface rounded-2xl shadow-2xl max-w-4xl w-full h-[94vh] flex flex-col border border-outline-variant overflow-hidden">
 
@@ -173,10 +148,10 @@ export function PurchaseInvoicePrintModal({ invoice, lines, onClose }: PurchaseI
         </div>
 
         {/* ── Scrollable Paper Area ── */}
-        <div className="flex-1 overflow-y-auto p-2 sm:p-5 bg-slate-200/80 flex justify-center items-start">
+        <div className="paper-scroll flex-1 overflow-y-auto p-2 sm:p-5 bg-slate-200/80 flex justify-center items-start">
           <div
-            id="printable-purchase-bill"
-            className={`bg-white text-black w-full max-w-[760px] min-h-[980px] shadow-2xl border-2 border-black text-[10px] leading-tight font-sans box-border flex flex-col justify-between transition-transform origin-top ${
+            data-paper="trade" data-layout="billing" id="printable-purchase-bill"
+            className={`bg-white text-black w-full max-w-[760px] shadow-2xl border-2 border-black text-[10px] leading-tight font-sans box-border flex flex-col justify-between transition-transform origin-top ${
               fitToScreen ? 'scale-[0.78] sm:scale-[0.82] -mb-40' : ''
             }`}
             style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
@@ -184,52 +159,32 @@ export function PurchaseInvoicePrintModal({ invoice, lines, onClose }: PurchaseI
             {/* ── Top Section ── */}
             <div className="flex-1 flex flex-col">
 
-              {/* 1. Title Bar */}
-              <div className="px-3 py-1.5 flex items-center justify-between border-b border-black bg-white shrink-0">
-                <div className="w-28"></div>
-                <h1 className="text-base font-black tracking-widest text-center uppercase flex-1 text-black">
-                  PURCHASE VOUCHER
-                </h1>
-                <div className="w-48 text-right font-bold text-[9.5px] uppercase tracking-wider text-black">
-                  ORIGINAL
-                </div>
-              </div>
-
-              {/* 2. Header Grid: Company (left) + Bill Info (right) */}
-              <div className="grid grid-cols-12 border-b border-black shrink-0">
-                {/* Left: Company Details */}
-                <div className="col-span-7 p-2.5 flex items-start gap-3 border-r border-black">
-                  <div className="shrink-0 w-20 flex flex-col items-center justify-start pt-1">
-                    <img
-                      src={company.logo_url || '/logo.png'}
-                      alt={company.name}
-                      className="w-20 h-auto object-contain"
-                      onError={e => { (e.target as HTMLElement).style.display = 'none' }}
-                    />
-                  </div>
-                  <div className="space-y-0.5 flex-1 min-w-0">
-                    <h2 className="text-xs font-black tracking-wider uppercase text-black leading-none mb-0.5">
-                      {company.name}
-                    </h2>
-                    <p className="text-[9px] text-black leading-tight">
-                      {company.address}<br />
-                      {company.city}, {company.state} - {company.pincode}
+              <div className="document-title"><span /><h1>Purchase Voucher</h1><b className="text-right">Original</b></div>
+              <div className="document-details billing">
+                <div>
+                  <Issuer />
+                  <div className="p-2.5 border-b border-black space-y-0.5 shrink-0">
+                    <span className="text-[8.5px] font-bold uppercase text-black/70 tracking-wider">Vendor Detail</span>
+                    <h3 className="text-xs font-black uppercase text-black">
+                      {invoice.supplier?.name || 'UNKNOWN VENDOR'}
+                    </h3>
+                    <p className="text-[9px] text-black">
+                      {invoice.supplier?.address ? `${invoice.supplier.address}, ` : ''}
+                      {invoice.supplier?.city || ''}{invoice.supplier?.state ? `, ${invoice.supplier.state}` : ''}
                     </p>
-                    <p className="font-bold text-[9.5px] text-black pt-0.5">
-                      GSTIN : <span className="font-mono">{company.gstin}</span>
-                    </p>
-                    <p className="text-[8.5px]">
-                      {company.contact_person && <><span className="font-semibold">Name:</span> {company.contact_person} ·{' '}</>}
-                      <span className="font-semibold">Phone:</span> {company.phone}
-                    </p>
-                    <p className="text-[8.5px]">
-                      <span className="font-semibold">Email:</span> {company.email}
-                    </p>
+                    <div className="flex flex-wrap gap-4 text-[9px] pt-0.5">
+                      <p><span className="font-semibold">Phone :</span> {invoice.supplier?.phone || '—'}</p>
+                      <p><span className="font-semibold">Place of Supply :</span> {placeOfSupply}</p>
+                      {invoice.supplier?.gstin && (
+                        <p><span className="font-semibold">GSTIN :</span> {invoice.supplier.gstin}</p>
+                      )}
+                      {poRef && (
+                        <p><span className="font-semibold">PO Ref :</span> {poRef}</p>
+                      )}
+                    </div>
                   </div>
                 </div>
-
-                {/* Right: Invoice Meta */}
-                <div className="col-span-5 flex flex-col justify-between">
+                <div className="document-meta">
                   <div className="grid grid-cols-2 border-b border-black">
                     <div className="p-2 border-r border-black">
                       <span className="text-[8.5px] text-black/70 block uppercase font-medium">Voucher No.</span>
@@ -263,31 +218,9 @@ export function PurchaseInvoicePrintModal({ invoice, lines, onClose }: PurchaseI
                 </div>
               </div>
 
-              {/* 3. Vendor Detail Box */}
-              <div className="p-2.5 border-b border-black space-y-0.5 shrink-0">
-                <span className="text-[8.5px] font-bold uppercase text-black/70 tracking-wider">Vendor Detail</span>
-                <h3 className="text-xs font-black uppercase text-black">
-                  {invoice.supplier?.name || 'UNKNOWN VENDOR'}
-                </h3>
-                <p className="text-[9px] text-black">
-                  {invoice.supplier?.address ? `${invoice.supplier.address}, ` : ''}
-                  {invoice.supplier?.city || ''}{invoice.supplier?.state ? `, ${invoice.supplier.state}` : ''}
-                </p>
-                <div className="flex flex-wrap gap-4 text-[9px] pt-0.5">
-                  <p><span className="font-semibold">Phone :</span> {invoice.supplier?.phone || '—'}</p>
-                  <p><span className="font-semibold">Place of Supply :</span> {placeOfSupply}</p>
-                  {invoice.supplier?.gstin && (
-                    <p><span className="font-semibold">GSTIN :</span> {invoice.supplier.gstin}</p>
-                  )}
-                  {poRef && (
-                    <p><span className="font-semibold">PO Ref :</span> {poRef}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* 4. Items Table (with continuous vertical lines & spacer rows) */}
-              <div className="border-b border-black flex-1 flex flex-col">
-                <table className="w-full text-left text-[9.5px] border-collapse h-full" style={{ borderCollapse: 'collapse' }}>
+              {/* 4. Items Table */}
+              <div className="item-register">
+                <table data-items="" className="w-full text-left text-[9.5px] border-collapse" style={{ borderCollapse: 'collapse' }}>
                   <thead>
                     <tr className="border-b border-black font-bold uppercase text-center text-[8.5px] bg-slate-50">
                       <th className="py-1.5 px-1 border-r border-black w-7 text-center">No.</th>
@@ -325,19 +258,6 @@ export function PurchaseInvoicePrintModal({ invoice, lines, onClose }: PurchaseI
                         <td className="py-1.5 px-2 text-right font-mono font-semibold">
                           {Number(line.taxable_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
-                      </tr>
-                    ))}
-
-                    {/* Spacer rows to fill page */}
-                    {Array.from({ length: spacerCount }).map((_, i) => (
-                      <tr key={`sp-${i}`} className="h-8 border-b border-black/15">
-                        <td className="border-r border-black"></td>
-                        <td className="border-r border-black"></td>
-                        <td className="border-r border-black"></td>
-                        <td className="border-r border-black"></td>
-                        <td className="border-r border-black"></td>
-                        <td className="border-r border-black"></td>
-                        <td></td>
                       </tr>
                     ))}
 
@@ -467,7 +387,7 @@ export function PurchaseInvoicePrintModal({ invoice, lines, onClose }: PurchaseI
               <div className="grid grid-cols-12 bg-white min-h-[140px]">
                 <div className="col-span-7 p-2.5 space-y-1 border-r border-black text-[8px] leading-snug flex flex-col justify-between">
                   <div>
-                    <p className="font-bold text-[8.5px] uppercase">TERMS AND CONDITIONS :- {company.name}</p>
+                    <p className="font-bold text-[8.5px] uppercase">TERMS AND CONDITIONS</p>
                     {termsDetail ? (
                       <p className="text-black/90 whitespace-pre-line mt-0.5">{termsDetail}</p>
                     ) : (

@@ -1,3 +1,4 @@
+import { PrintBrand } from '@/components/print/PrintBrand'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -234,7 +235,8 @@ export function ProfitLossPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div data-report="ProfitLoss" className="space-y-6">
+      <div className="hidden print:block"><PrintBrand title="Profit and loss" /></div>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden">
         <div>

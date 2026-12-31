@@ -1,3 +1,4 @@
+import { Issuer } from '@/components/print/PrintBrand'
 import React, { useState, useMemo, useRef, useEffect } from 'react'
 import {
   Printer, Share2, MessageSquare, Mail, Copy, Check,
@@ -185,67 +186,9 @@ export function DDInvoicePrintModal({
     }, 1500)
   }
 
-  // Number of empty spacer rows to make the table gracefully fill the page
-  const spacerCount = Math.max(4, 9 - lines.length)
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-hidden">
-      {/* Print Isolated CSS: Zero Margin to Suppress Browser Headers & URLs + Full A4 Page Height */}
-      <style>{`
-        @media print {
-          @page {
-            size: A4 portrait;
-            margin: 0mm !important;
-          }
-          html, body {
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #fff !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          body * {
-            visibility: hidden !important;
-          }
-          #printable-invoice, #printable-invoice * {
-            visibility: visible !important;
-          }
-          #printable-invoice {
-            position: absolute !important;
-            left: 7mm !important;
-            top: 7mm !important;
-            right: 7mm !important;
-            width: calc(100% - 14mm) !important;
-            max-width: calc(100% - 14mm) !important;
-            height: calc(297mm - 14mm) !important;
-            min-height: calc(297mm - 14mm) !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            border: 2px solid #000000 !important;
-            box-shadow: none !important;
-            background: #ffffff !important;
-            color: #000000 !important;
-            box-sizing: border-box !important;
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: space-between !important;
-            page-break-inside: avoid !important;
-            page-break-after: avoid !important;
-            transform: none !important;
-          }
-          #printable-invoice table {
-            border-collapse: collapse !important;
-            width: 100% !important;
-          }
-          #printable-invoice th,
-          #printable-invoice td {
-            border-color: #000000 !important;
-          }
-          .no-print {
-            display: none !important;
-          }
-        }
-      `}</style>
 
       {/* Outer Modal Container */}
       <div className="bg-surface rounded-2xl shadow-2xl max-w-4xl w-full h-[94vh] flex flex-col border border-outline-variant overflow-hidden">
@@ -427,80 +370,38 @@ export function DDInvoicePrintModal({
         </div>
 
         {/* Scrollable Paper Container: Full Page View with Continuous Vertical Lines */}
-        <div className="flex-1 overflow-y-auto p-2 sm:p-5 bg-slate-200/80 dark:bg-slate-950 flex justify-center items-start">
+        <div className="paper-scroll flex-1 overflow-y-auto p-2 sm:p-5 bg-slate-200/80 dark:bg-slate-950 flex justify-center items-start">
           {/* Printable Invoice Sheet: Full Page Height, Solid Complete Borders */}
           <div
-            id="printable-invoice"
-            className={`bg-white text-black w-full max-w-[760px] min-h-[980px] shadow-2xl border-2 border-black text-[10px] leading-tight font-sans box-border flex flex-col justify-between transition-transform origin-top ${
+            data-paper="trade" data-layout="billing" id="printable-invoice"
+            className={`bg-white text-black w-full max-w-[760px] shadow-2xl border-2 border-black text-[10px] leading-tight font-sans box-border flex flex-col justify-between transition-transform origin-top ${
               fitToScreen ? 'scale-[0.78] sm:scale-[0.82] -mb-40' : ''
             }`}
             style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
           >
             {/* Top Container: Header, Metadata, Customer, Products */}
             <div className="flex-1 flex flex-col">
-              {/* 1. Document Top Title Bar */}
-              <div className="px-3 py-1.5 flex items-center justify-between border-b border-black bg-white shrink-0">
-                <div className="w-28"></div>
-                <h1 className="text-base font-black tracking-widest text-center uppercase flex-1 text-black">
-                  {invoice.type === 'proforma' ? 'PROFORMA INVOICE' : invoice.type === 'non_gst' ? 'BILL OF SUPPLY' : 'TAX INVOICE'}
-                </h1>
-                <div className="w-48 text-right font-bold text-[9.5px] uppercase tracking-wider text-black">
-                  {invoice.type === 'proforma' ? 'COMMERCIAL ESTIMATE' : copyType}
-                </div>
-              </div>
-
-              {/* 2. Header Grid: Company Info (Left) & Document Info (Right) */}
-              <div className="grid grid-cols-12 border-b border-black shrink-0">
-                {/* Left Column (58%): Company Details */}
-                <div className="col-span-7 p-2.5 flex items-start gap-3 border-r border-black">
-                  <div className="shrink-0 w-20 flex flex-col items-center justify-start pt-1">
-                    <img
-                      src={company.logo_url || '/logo.png'}
-                      alt={company.name}
-                      className="w-20 h-auto object-contain"
-                      onError={e => {
-                        ;(e.target as HTMLElement).style.display = 'none'
-                      }}
-                    />
-                    {company.tagline && (
-                      <span className="text-[6.5px] text-center font-bold tracking-tighter text-blue-900 mt-1 uppercase leading-tight">
-                        {company.tagline}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="space-y-0.5 flex-1 min-w-0">
-                    <h2 className="text-xs font-black tracking-wider uppercase text-black leading-none mb-0.5">
-                      {company.name}
-                    </h2>
-                    <p className="text-[9px] text-black leading-tight">
-                      {company.address}<br />
-                      {company.city}, {company.state} - {company.pincode}
-                    </p>
-                    <p className="font-bold text-[9.5px] text-black pt-0.5">
-                      GSTIN : <span className="font-mono">{company.gstin}</span>
-                    </p>
-                    <p className="text-[8.5px]">
-                      {company.udyam_reg && <><span className="font-semibold">UDYAM:</span> {company.udyam_reg} · </>}
-                      {company.bis_license && <><span className="font-semibold">BIS Lic:</span> {company.bis_license}</>}
-                    </p>
-                    <p className="text-[8.5px]">
-                      {company.contact_person && <><span className="font-semibold">Name:</span> {company.contact_person} · </>}
-                      <span className="font-semibold">Phone:</span> {company.phone}
-                    </p>
-                    <p className="text-[8.5px]">
-                      <span className="font-semibold">Email:</span> {company.email}
-                    </p>
-                    {company.website && (
-                      <p className="text-[8.5px]">
-                        <span className="font-semibold">Website:</span> {company.website.replace(/^https?:\/\//, '')}
-                      </p>
-                    )}
+              <div className="document-title"><span /><h1>{invoice.type === 'proforma' ? 'Proforma Invoice' : invoice.type === 'non_gst' ? 'Bill of Supply' : 'TAX INVOICE'}</h1><b className="text-right">{copyType}</b></div>
+              <div className="document-details billing">
+                <div>
+                  <Issuer />
+                  <div className="grid grid-cols-2 divide-x divide-black border-b border-black shrink-0 text-[9px] text-black">
+                    <div className="p-2.5 space-y-0.5 break-words">
+                      <strong className="uppercase tracking-wider">Bill To</strong>
+                      <h3 className="font-bold text-xs uppercase">{invoice.billing_name || invoice.customer?.name || 'Cash customer'}</h3>
+                      <p className="whitespace-pre-line">{billingAddress}</p>
+                      {invoice.customer?.gstin && <p>GSTIN {invoice.customer.gstin}</p>}
+                      {invoice.customer?.phone && <p>Phone {invoice.customer.phone}</p>}
+                    </div>
+                    <div className="p-2.5 space-y-0.5 break-words">
+                      <strong className="uppercase tracking-wider">Ship To</strong>
+                      <h3 className="font-bold text-xs uppercase">{invoice.consignee_name || invoice.billing_name || invoice.customer?.name || 'Cash customer'}</h3>
+                      <p className="whitespace-pre-line">{invoice.shipping_address || billingAddress}</p>
+                      {invoice.customer?.contact_person && <p>{invoice.customer.contact_person}</p>}
+                    </div>
                   </div>
                 </div>
-
-                {/* Right Column (42%): Invoice Metadata */}
-                <div className="col-span-5 flex flex-col justify-between">
+                <div className="document-meta">
                   <div className="grid grid-cols-2 border-b border-black">
                     <div className="p-2 border-r border-black">
                       <span className="text-[8.5px] text-black/70 block uppercase font-medium">
@@ -540,31 +441,15 @@ export function DDInvoicePrintModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 divide-x divide-black border-b border-black shrink-0 text-[9px] text-black">
-                <div className="p-2.5 space-y-0.5 break-words">
-                  <strong className="uppercase tracking-wider">Bill To</strong>
-                  <h3 className="font-bold text-xs uppercase">{invoice.billing_name || invoice.customer?.name || 'Cash customer'}</h3>
-                  <p className="whitespace-pre-line">{billingAddress}</p>
-                  {invoice.customer?.gstin && <p>GSTIN {invoice.customer.gstin}</p>}
-                  {invoice.customer?.phone && <p>Phone {invoice.customer.phone}</p>}
-                </div>
-                <div className="p-2.5 space-y-0.5 break-words">
-                  <strong className="uppercase tracking-wider">Ship To</strong>
-                  <h3 className="font-bold text-xs uppercase">{invoice.consignee_name || invoice.billing_name || invoice.customer?.name || 'Cash customer'}</h3>
-                  <p className="whitespace-pre-line">{invoice.shipping_address || billingAddress}</p>
-                  {invoice.customer?.contact_person && <p>{invoice.customer.contact_person}</p>}
-                </div>
-              </div>
-
               {/* 4. Products Table (Complete Continuous Vertical Dividing Lines All The Way Down) */}
-              <div className="border-b border-black flex-1 flex flex-col">
-                <table className="w-full text-left text-[9.5px] border-collapse h-full" style={{ borderCollapse: 'collapse' }}>
+              <div className="item-register">
+                <table data-items="" className="w-full text-left text-[9.5px] border-collapse" style={{ borderCollapse: 'collapse' }}>
                   <thead>
                     <tr className="border-b border-black font-bold uppercase text-center text-[8.5px] bg-slate-50">
                       <th className="py-1.5 px-1 border-r border-black w-7 text-center">No.</th>
                       <th className="py-1.5 px-2 border-r border-black text-left">Product Name</th>
                       <th className="py-1.5 px-1 border-r border-black w-14 text-center">HSN Code</th>
-                      <th className="py-1.5 px-1 border-r border-black w-14 text-right">Quantity</th>
+                      <th className="py-1.5 px-1 border-r border-black w-20 text-right">Quantity</th>
                       <th className="py-1.5 px-1 border-r border-black w-10 text-center">UOM</th>
                       <th className="py-1.5 px-2 border-r border-black w-16 text-right">Price</th>
                       <th className="py-1.5 px-2 w-24 text-right">Taxable Value</th>
@@ -600,19 +485,6 @@ export function DDInvoicePrintModal({
                         <td className="py-1.5 px-2 text-right font-mono font-semibold">
                           {Number(line.taxable_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
-                      </tr>
-                    ))}
-
-                    {/* Empty Spacer Rows to Fill Full Page Height with Continuous Vertical Lines */}
-                    {Array.from({ length: spacerCount }).map((_, i) => (
-                      <tr key={`spacer-${i}`} className="h-8 border-b border-black/15">
-                        <td className="border-r border-black"></td>
-                        <td className="border-r border-black"></td>
-                        <td className="border-r border-black"></td>
-                        <td className="border-r border-black"></td>
-                        <td className="border-r border-black"></td>
-                        <td className="border-r border-black"></td>
-                        <td></td>
                       </tr>
                     ))}
 
@@ -818,7 +690,7 @@ export function DDInvoicePrintModal({
               <div className="grid grid-cols-12 bg-white min-h-[140px]">
                 <div className="col-span-7 p-2.5 space-y-1 border-r border-black text-[8px] leading-snug flex flex-col justify-between">
                   <div>
-                    <p className="font-bold text-[8.5px] uppercase">TERMS AND CONDITIONS :- {company.name}</p>
+                    <p className="font-bold text-[8.5px] uppercase">TERMS AND CONDITIONS</p>
                     {company.terms_conditions ? (
                       <div className="text-black/90 space-y-0.5 whitespace-pre-line text-[8px]">
                         {company.terms_conditions}
@@ -833,7 +705,6 @@ export function DDInvoicePrintModal({
                     )}
                   </div>
                   <div className="pt-2">
-                    <p className="font-bold text-[8px] text-blue-900">Review our Product & Services on Google</p>
                     <p className="font-bold text-[8px] uppercase text-black">
                       {company.name} — {company.trade_name || 'Paver Block, Chequered Tile & Roof Tile'}
                     </p>

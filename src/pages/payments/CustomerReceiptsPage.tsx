@@ -1,3 +1,4 @@
+import { PaymentVoucher } from '@/components/print/PaymentVoucher'
 import { netSale, amountDue } from '@/lib/receivables'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -149,6 +150,7 @@ export function CustomerReceiptsPage() {
 
   return (
     <div className="space-y-6">
+      {selectedReceipt && <PaymentVoucher payment={selectedReceipt} />}
       <PageHeader
         title="Customer Receipts"
         subtitle="Track incoming client payments, bank transfers, cheques & sales invoice reconciliations"

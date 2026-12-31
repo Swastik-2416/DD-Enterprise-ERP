@@ -1,3 +1,4 @@
+import { PaymentVoucher } from '@/components/print/PaymentVoucher'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -144,6 +145,7 @@ export function VendorPaymentsPage() {
 
   return (
     <div className="space-y-6">
+      {selectedPayment && <PaymentVoucher payment={selectedPayment} bill={billLabel(selectedPayment.bill)} />}
       <PageHeader
         title="Vendor Payments"
         subtitle="Manage disbursements to raw material suppliers, vendor settlements & banking transactions"

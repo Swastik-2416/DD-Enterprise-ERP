@@ -1,3 +1,4 @@
+import { PrintLogo } from '@/components/print/PrintBrand'
 import { useState } from 'react'
 import { Printer, Copy, Check, X } from 'lucide-react'
 import { formatDate, amountInWords } from '@/lib/formatters'
@@ -36,22 +37,6 @@ export function OtherIncomeReceiptModal({ income, onClose }: OtherIncomeReceiptM
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-hidden">
-      <style>{`
-        @media print {
-          @page { size: A5 landscape; margin: 5mm !important; }
-          html, body { margin: 0 !important; padding: 0 !important; background: #fff !important;
-            -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          body * { visibility: hidden !important; }
-          #printable-income-receipt, #printable-income-receipt * { visibility: visible !important; }
-          #printable-income-receipt {
-            position: absolute !important; left: 5mm !important; top: 5mm !important;
-            right: 5mm !important; width: calc(100% - 10mm) !important;
-            max-width: calc(100% - 10mm) !important;
-            margin: 0 !important; padding: 12px !important; border: 2px solid #000 !important;
-          }
-          .no-print { display: none !important; }
-        }
-      `}</style>
 
       <div className="bg-surface rounded-2xl border border-outline-variant shadow-2xl w-full max-w-2xl flex flex-col max-h-[92vh] overflow-hidden">
         {/* Top Control Bar */}
@@ -92,13 +77,14 @@ export function OtherIncomeReceiptModal({ income, onClose }: OtherIncomeReceiptM
         {/* Printable Receipt Paper */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100 flex justify-center">
           <div
-            id="printable-income-receipt"
+            data-paper="form" id="printable-income-receipt"
             className="w-full bg-white text-black p-6 rounded-lg shadow-sm border border-slate-300 text-xs font-sans space-y-4"
           >
             {/* Header */}
             <div className="border-b-2 border-black pb-3">
               <div className="flex justify-between items-start">
                 <div>
+                  <PrintLogo />
                   <h1 className="text-xl font-black uppercase tracking-tight text-slate-900">
                     {company?.name || 'DD ENTERPRISE'}
                   </h1>
@@ -106,7 +92,7 @@ export function OtherIncomeReceiptModal({ income, onClose }: OtherIncomeReceiptM
                     Manufacturers of Concrete Paver Blocks, Tiles &amp; Kerb Stones
                   </p>
                   <p className="text-[10px] text-slate-600 mt-0.5">
-                    {company?.address || 'Factory Site, Nadia, West Bengal'}
+                    {company?.address || ''}
                     {company?.phone ? ` · Ph: ${company.phone}` : ''}
                   </p>
                   {company?.gstin && (
@@ -206,7 +192,7 @@ export function OtherIncomeReceiptModal({ income, onClose }: OtherIncomeReceiptM
                 <span className="font-medium text-slate-800">Depositor's / Payee's Acknowledgment</span>
               </div>
               <div className="border-t border-black pt-1">
-                <span className="font-bold text-black">For DD ENTERPRISE (Authorised Signatory)</span>
+                <span className="font-bold text-black">For {company.name.toUpperCase()} (Authorised Signatory)</span>
               </div>
             </div>
           </div>

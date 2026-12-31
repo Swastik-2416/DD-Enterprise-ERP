@@ -1,3 +1,4 @@
+import { PrintBrand } from '@/components/print/PrintBrand'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -231,9 +232,19 @@ export function StockReportPage() {
     },
   })
 
+  const printFilters = [
+    new Date().toLocaleDateString('en-IN'),
+    typeFilter === 'all' ? 'All items' : typeFilter.replaceAll('_', ' '),
+    stockStatusFilter === 'low' ? 'Low stock' : stockStatusFilter === 'ok' ? 'Sufficient stock' : '',
+    search,
+  ].filter(Boolean).join(' · ')
+
   return (
-    <div className="space-y-6">
-      <PageHeader
+    <div data-report="StockReport" className="space-y-6">
+      <div className="hidden print:block">
+        <PrintBrand title="Stock valuation and inventory" detail={printFilters} />
+      </div>
+      <div className="print:hidden"><PageHeader
         title="Stock Valuation & Inventory Report"
         subtitle="Live physical inventory balances, minimum re-order thresholds, and warehouse valuation"
         actions={<div className="flex flex-wrap gap-2">
@@ -252,7 +263,7 @@ export function StockReportPage() {
           icon: Printer,
           onClick: () => window.print(),
         }}
-      />
+      /></div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -289,7 +300,7 @@ export function StockReportPage() {
       </div>
 
       {/* Filters bar */}
-      <div className="bg-surface border border-outline-variant rounded-xl p-4 flex flex-col md:flex-row gap-3 items-center justify-between shadow-xs">
+      <div className="bg-surface border border-outline-variant rounded-xl p-4 print:hidden flex flex-col md:flex-row gap-3 items-center justify-between shadow-xs">
         <div className="relative w-full md:w-96">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-outline" />
           <input
@@ -344,7 +355,7 @@ export function StockReportPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="stock-ledger w-full text-left text-sm">
               <thead className="bg-background border-b border-outline-variant text-xs uppercase font-semibold text-on-surface-variant">
                 <tr>
                   <th className="py-3 px-4">SKU</th>

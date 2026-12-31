@@ -1,3 +1,5 @@
+import { PrintLogo } from '@/components/print/PrintBrand'
+import { pdfLogo } from '@/components/print/pdfLogo'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, Printer } from 'lucide-react'
@@ -61,16 +63,15 @@ export function LabourRegister({ workers, total, categories, skills }: Props) {
       const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
       const doc = new jsPDF({ orientation: 'landscape', format: 'a4', compress: true })
       doc.setProperties({ title: 'Labour register - ' + name })
-      const navy = '#103453'
+      const logo = await pdfLogo(company.logo_url)
       const right = 285
       autoTable(doc, {
-        head: [columns], body: rows, theme: 'plain',
+        head: [columns], body: rows, theme: 'grid',
         margin: { top: 34, left: 12, right: 12, bottom: 37 },
         rowPageBreak: 'avoid',
-        styles: { fontSize: 8.5, textColor: '#172839', cellPadding: 1.7, valign: 'middle',
-          lineColor: '#ccd4da', lineWidth: { bottom: 0.18 } },
-        headStyles: { fillColor: navy, textColor: '#ffffff', fontSize: 8 },
-        alternateRowStyles: { fillColor: '#f4f6f7' },
+        styles: { fontSize: 8.5, textColor: '#111111', cellPadding: 1.25, valign: 'middle',
+          lineColor: '#222222', lineWidth: 0.18 },
+        headStyles: { fillColor: '#f3f3f3', textColor: '#111111', fontSize: 8 },
         columnStyles: Object.fromEntries(widths.map((width, i) => [i, {
           cellWidth: 273 * width / 100, halign: i === 4 || i === 5 ? 'right' : 'left',
           fontStyle: i === 0 ? 'bold' : 'normal',
@@ -79,13 +80,14 @@ export function LabourRegister({ workers, total, categories, skills }: Props) {
       const pages = doc.getNumberOfPages()
       for (let page = 1; page <= pages; page++) {
         doc.setPage(page)
-        doc.setTextColor(navy).setFont('helvetica', 'bold').setFontSize(16)
-        doc.text(name, 12, 16, { maxWidth: 185 })
+        doc.addImage(logo, 'PNG', 12, 6, 21, 14, 'brand')
+        doc.setTextColor('#111111').setFont('helvetica', 'bold').setFontSize(16)
+        doc.text(name, 37, 15, { maxWidth: 155 })
         doc.setFontSize(13).text('LABOUR REGISTER', right, 16, { align: 'right' })
         doc.setFont('helvetica', 'normal').setFontSize(9.5)
         doc.text(summary, 12, 26)
         doc.text(stamp, right, 26, { align: 'right' })
-        doc.setDrawColor('#8795a1').setFontSize(9)
+        doc.setDrawColor('#222222').setFontSize(9)
         signatures.forEach((label, i) => {
           const x = 12 + i * 106
           doc.line(x, 185, x + 61, 185)
@@ -125,17 +127,17 @@ export function LabourRegister({ workers, total, categories, skills }: Props) {
               }
               html, body { display:block!important; height:auto!important; overflow:visible!important; background:white!important; margin:0!important; }
               body > :not(#labour-register) { display:none!important }
-              #labour-register { display:block!important; font:9pt/1.18 Arial,sans-serif; color:#172839; }
+              #labour-register { display:block!important; font:8pt/1.12 Arial,sans-serif; color:#111; }
               #labour-register table { width:100%; table-layout:fixed; border-collapse:collapse; }
               #labour-register tr, #labour-register footer { break-inside:avoid; }
-              #labour-register td, #labour-register th { padding:1.5mm; white-space:pre-line; overflow-wrap:anywhere; border-bottom:0.2mm solid #bbc5cd; text-align:left; }
-              #labour-register th { font-size:8pt; background:#e9eff3; }
-              #labour-register tfoot td { border:none; padding:0; }
+              #labour-register td, #labour-register th { padding:1mm; white-space:pre-line; overflow-wrap:anywhere; border:0.2mm solid #222; text-align:left; }
+              #labour-register th { font-size:8pt; background:#f3f3f3; }
+              #labour-register thead tr:first-child td, #labour-register tfoot td { border:none; padding:0; }
               #labour-register tbody td:first-child { font-weight:bold; }
               #labour-register td:nth-child(5), #labour-register td:nth-child(6) { text-align:right; }
               #labour-register header, #labour-register footer { display:flex; justify-content:space-between; gap:5mm; }
-              #labour-register header { font-size:14pt; color:#103453; margin-bottom:3mm; }
-              #labour-register footer { padding-top:10mm; }
+              #labour-register header { font-size:14pt; align-items:center; margin-bottom:1mm; }
+              #labour-register footer { padding-top:8mm; }
               #labour-register footer span { border-top:0.2mm solid; padding-top:2mm; width:60mm; }
             }
           `}</style>
@@ -143,7 +145,7 @@ export function LabourRegister({ workers, total, categories, skills }: Props) {
             <colgroup>{widths.map((width, i) => <col key={i} style={{ width: width + '%' }} />)}</colgroup>
             <thead>
               <tr><td colSpan={columns.length}>
-                <header><strong>{name}</strong><strong>LABOUR REGISTER</strong></header>
+                <header><PrintLogo /><strong className="mr-auto">{name}</strong><strong>LABOUR REGISTER</strong></header>
                 <div className="flex justify-between"><span>{summary}</span><span>{stamp}</span></div>
               </td></tr>
               <tr>{columns.map(c => <th key={c}>{c}</th>)}</tr>

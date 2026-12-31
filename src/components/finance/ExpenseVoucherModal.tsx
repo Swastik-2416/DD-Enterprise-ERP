@@ -1,3 +1,4 @@
+import { PrintLogo } from '@/components/print/PrintBrand'
 import { useState } from 'react'
 import { Printer, Copy, Check, X, Building2 } from 'lucide-react'
 import { formatDate, amountInWords, formatCurrency } from '@/lib/formatters'
@@ -38,22 +39,6 @@ export function ExpenseVoucherModal({ expense, onClose }: ExpenseVoucherModalPro
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-hidden">
-      <style>{`
-        @media print {
-          @page { size: A5 landscape; margin: 5mm !important; }
-          html, body { margin: 0 !important; padding: 0 !important; background: #fff !important;
-            -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          body * { visibility: hidden !important; }
-          #printable-expense-voucher, #printable-expense-voucher * { visibility: visible !important; }
-          #printable-expense-voucher {
-            position: absolute !important; left: 5mm !important; top: 5mm !important;
-            right: 5mm !important; width: calc(100% - 10mm) !important;
-            max-width: calc(100% - 10mm) !important;
-            margin: 0 !important; padding: 12px !important; border: 2px solid #000 !important;
-          }
-          .no-print { display: none !important; }
-        }
-      `}</style>
 
       <div className="bg-surface rounded-2xl border border-outline-variant shadow-2xl w-full max-w-2xl flex flex-col max-h-[92vh] overflow-hidden">
         {/* Top Control Bar */}
@@ -94,13 +79,14 @@ export function ExpenseVoucherModal({ expense, onClose }: ExpenseVoucherModalPro
         {/* Printable Voucher Paper */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100 flex justify-center">
           <div
-            id="printable-expense-voucher"
+            data-paper="form" id="printable-expense-voucher"
             className="w-full bg-white text-black p-6 rounded-lg shadow-sm border border-slate-300 text-xs font-sans space-y-4"
           >
             {/* Header */}
             <div className="border-b-2 border-black pb-3">
               <div className="flex justify-between items-start">
                 <div>
+                  <PrintLogo />
                   <h1 className="text-xl font-black uppercase tracking-tight text-slate-900">
                     {company?.name || 'DD ENTERPRISE'}
                   </h1>
@@ -108,7 +94,7 @@ export function ExpenseVoucherModal({ expense, onClose }: ExpenseVoucherModalPro
                     Manufacturers of Concrete Paver Blocks, Tiles &amp; Kerb Stones
                   </p>
                   <p className="text-[10px] text-slate-600 mt-0.5">
-                    {company?.address || 'Factory Site, Nadia, West Bengal'}
+                    {company?.address || ''}
                     {company?.phone ? ` · Ph: ${company.phone}` : ''}
                   </p>
                   {company?.gstin && (

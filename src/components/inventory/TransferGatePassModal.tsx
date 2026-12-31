@@ -1,3 +1,4 @@
+import { PrintLogo } from '@/components/print/PrintBrand'
 import { useRef } from 'react'
 import { Printer, X, Truck, ShieldCheck, Download, Copy, Check } from 'lucide-react'
 import { formatDate, formatNumber } from '@/lib/formatters'
@@ -63,10 +64,11 @@ export function TransferGatePassModal({ transfer, warehouses, onClose }: Transfe
         </div>
 
         {/* Printable Document Body */}
-        <div ref={printRef} className="p-8 print:p-6 bg-white text-slate-900 font-sans space-y-6">
+        <div data-paper="form" ref={printRef} className="p-8 print:p-6 bg-white text-slate-900 font-sans space-y-6">
           {/* Header */}
           <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
             <div>
+              <PrintLogo />
               <h1 className="text-2xl font-black text-slate-900 tracking-tight">
                 {company?.name || 'DD ENTERPRISE'}
               </h1>
@@ -74,10 +76,10 @@ export function TransferGatePassModal({ transfer, warehouses, onClose }: Transfe
                 Concrete Pavers, Kerb Stones & Interlocking Block Plant
               </p>
               <p className="text-xs text-slate-600 mt-1">
-                {company?.address || 'Near Panagarh Industrial Corridor, NH-19, Burdwan - 713148'}
+                {company?.address || ''}
               </p>
               <div className="flex items-center gap-4 text-xs font-mono text-slate-600 mt-1">
-                <span>GSTIN: <strong>{company?.gstin || '19AABCD1234E1Z5'}</strong></span>
+                <span>GSTIN: <strong>{company?.gstin || '—'}</strong></span>
                 <span>STATE: <strong>19 (West Bengal)</strong></span>
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { PrintBrand } from '@/components/print/PrintBrand'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -113,8 +114,9 @@ export function GstReportPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
+    <div data-report="GstReport" className="space-y-6">
+      <div className="hidden print:block"><PrintBrand title="GST summary" detail={`${formatDate(from)} to ${formatDate(to)}`} /></div>
+      <div className="print:hidden"><PageHeader
         title="GST Summary & Returns (GSTR-1 / 3B)"
         subtitle="Intra-state CGST & SGST reconciliation, Input Tax Credit (ITC) ledger & net tax liability"
         actions={
@@ -139,7 +141,7 @@ export function GstReportPage() {
             </button>
           </div>
         }
-      />
+      /></div>
 
       <div className="grid gap-3 sm:grid-cols-3 rounded-xl border border-outline-variant bg-surface p-4 text-xs font-medium print:hidden">
         <label>Period

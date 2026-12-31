@@ -1,3 +1,4 @@
+import { PrintLogo } from '@/components/print/PrintBrand'
 import { useState } from 'react'
 import { Printer, Copy, Check, X } from 'lucide-react'
 import { formatCurrency, formatDate } from '@/lib/formatters'
@@ -48,22 +49,6 @@ export function DailyMusterPrintModal({
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-hidden">
-      <style>{`
-        @media print {
-          @page { size: A4 portrait; margin: 8mm !important; }
-          html, body { margin: 0 !important; padding: 0 !important; background: #fff !important;
-            -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          body * { visibility: hidden !important; }
-          #printable-muster-sheet, #printable-muster-sheet * { visibility: visible !important; }
-          #printable-muster-sheet {
-            position: absolute !important; left: 8mm !important; top: 8mm !important;
-            right: 8mm !important; width: calc(100% - 16mm) !important;
-            max-width: calc(100% - 16mm) !important;
-            margin: 0 !important; padding: 12px !important; border: 2px solid #000 !important;
-          }
-          .no-print { display: none !important; }
-        }
-      `}</style>
 
       <div className="bg-surface rounded-2xl border border-outline-variant shadow-2xl w-full max-w-3xl flex flex-col max-h-[92vh] overflow-hidden">
         {/* Top Control Bar */}
@@ -104,13 +89,14 @@ export function DailyMusterPrintModal({
         {/* Printable Muster Sheet Paper */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100 flex justify-center">
           <div
-            id="printable-muster-sheet"
+            data-paper="form" id="printable-muster-sheet"
             className="w-full bg-white text-black p-6 rounded-lg shadow-sm border border-slate-300 text-xs font-sans space-y-4"
           >
             {/* Header */}
             <div className="border-b-2 border-black pb-3">
               <div className="flex justify-between items-start">
                 <div>
+                  <PrintLogo />
                   <h1 className="text-xl font-black uppercase tracking-tight text-slate-900">
                     {company?.name || 'DD ENTERPRISE'}
                   </h1>
@@ -118,7 +104,7 @@ export function DailyMusterPrintModal({
                     Concrete Paver Blocks, Tiles &amp; Kerb Stones Manufacturing Plant
                   </p>
                   <p className="text-[10px] text-slate-600 mt-0.5">
-                    {company?.address || 'Factory Site, Nadia, West Bengal'}
+                    {company?.address || ''}
                   </p>
                 </div>
 
@@ -163,7 +149,7 @@ export function DailyMusterPrintModal({
                   <th className="border-r border-black p-1.5 text-center w-8">SL</th>
                   <th className="border-r border-black p-1.5 text-left">Worker Name &amp; Dept</th>
                   <th className="border-r border-black p-1.5 text-center w-20">Status</th>
-                  <th className="border-r border-black p-1.5 text-right w-16">Rate / pieces</th>
+                  <th className="border-r border-black p-1.5 text-right w-24">Rate / pieces</th>
                   <th className="border-r border-black p-1.5 text-right w-14">OT (Hrs)</th>
                   <th className="border-r border-black p-1.5 text-right w-20">Earned</th>
                   <th className="p-1.5 text-center w-28">Signature / Thumb</th>
@@ -178,7 +164,7 @@ export function DailyMusterPrintModal({
                       <span className="text-[10px] text-slate-600 block">{r.labour_type ? r.labour_type.toUpperCase().replace('_', ' ') : r.department || ''}</span>
                       {r.pieces && r.status !== 'absent' && sizes.map(size =>
                         r.pieces?.[size] ? <div key={size} className="text-[10px]">
-                          {size} mm · {r.pieces[size]} × ₹{r.piece_rates?.[size]}
+                          {size} mm · {r.pieces[size]} × {r.piece_rates?.[size] == null ? "—" : formatCurrency(r.piece_rates[size])}
                         </div> : null)}
                     </td>
                     <td className="border-r border-black p-1.5 text-center">
@@ -193,7 +179,7 @@ export function DailyMusterPrintModal({
                       </span>
                     </td>
                     <td className="border-r border-black p-1.5 text-right font-mono">
-                      {r.pieces ? `${pieceCount(r)} pcs` : `₹${r.daily_wage}`}
+                      {r.pieces ? `${pieceCount(r)} pcs` : r.daily_wage == null ? '—' : formatCurrency(r.daily_wage)}
                     </td>
                     <td className="border-r border-black p-1.5 text-right font-mono font-medium">
                       {r.ot_hours > 0 ? `${r.ot_hours} h` : '-'}
