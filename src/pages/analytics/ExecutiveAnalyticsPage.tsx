@@ -219,6 +219,7 @@ export function ExecutiveAnalyticsPage() {
           )
         `)
         .eq('company_id', companyId)
+        .neq('status','cancelled')
       if (fromDate) query = query.gte('planned_date', fromDate)
       if (toDate) query = query.lte('planned_date', toDate)
       const { data, error } = await query

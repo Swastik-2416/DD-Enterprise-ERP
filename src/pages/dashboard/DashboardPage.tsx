@@ -202,6 +202,7 @@ export function DashboardPage() {
           )
         `)
         .eq('company_id', companyId)
+        .neq('status','cancelled')
         .order('planned_date', { ascending: false })
       if (error) return []
       return (data || []) as ProductionWithBOM[]

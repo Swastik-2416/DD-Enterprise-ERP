@@ -274,6 +274,8 @@ export interface StockMovement {
 }
 
 export interface ProductionOrder {
+  output_date?: string | null
+  material_usage?: import('../lib/productionCost').MaterialUsage[] | null
   id: string
   company_id: string
   order_number: string

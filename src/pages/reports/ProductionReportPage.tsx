@@ -1,3 +1,5 @@
+import { batchCost, productionCosts, productionToday } from '@/lib/productionCost'
+import { downloadCsv } from '@/lib/reports'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -22,200 +24,11 @@ interface ProductionOrderWithDetails extends ProductionOrder {
 }
 
 function getDefaultDates() {
-  const today = new Date()
-  const currentMonth = today.getMonth() + 1
-  const currentYear = today.getFullYear()
-  const startYear = currentMonth >= 4 ? currentYear : currentYear - 1
-  return {
-    startYear,
-    fromDate: `${startYear}-04-01`,
-    toDate: today.toISOString().split('T')[0]
-  }
+  const toDate = productionToday()
+  const [year,month] = toDate.split('-').map(Number)
+  const startYear = month >= 4 ? year : year-1
+  return {startYear,fromDate:`${startYear}-04-01`,toDate}
 }
-
-// Fallback seed orders if Supabase is empty
-const SEED_PRODUCTION_ORDERS: ProductionOrderWithDetails[] = [
-  {
-    id: 'po-seed-1',
-    company_id: 'c1',
-    order_number: 'PRD-2425-0001',
-    bom_id: 'bom-1',
-    planned_qty: 3000,
-    actual_qty: 3050,
-    planned_date: new Date(Date.now() - 5 * 86400000).toISOString().split('T')[0],
-    status: 'posted',
-    notes: 'M-35 grade mix. Automatic hydraulic vibro press #1 with 60mm Zig-zag grey mould set. Zero slump concrete.',
-    machine_used: 'Hydraulic Vibro-Press #1',
-    mould_used: 'Zig-Zag 60mm Mould (Set #1)',
-    shift: 'Morning Shift (6 AM - 2 PM)',
-    created_by: 'u1',
-    approved_by: 'u1',
-    created_at: new Date(Date.now() - 5 * 86400000).toISOString(),
-    updated_at: new Date(Date.now() - 5 * 86400000).toISOString(),
-    bom: {
-      id: 'bom-1',
-      company_id: 'c1',
-      finished_good_id: 'fg-1',
-      version: 1,
-      is_active: true,
-      notes: 'M-35 Zig-zag grey 60mm formula',
-      created_at: new Date().toISOString(),
-      finished_good: {
-        id: 'fg-1',
-        company_id: 'c1',
-        sku: 'ZZ-60-GRY',
-        name: 'Zig-Zag Concrete Paver Block 60mm (Grey)',
-        type: 'finished_good',
-        category_id: 'cat-1',
-        unit_id: 'u-1',
-        hsn_code: '6810',
-        gst_rate: 18,
-        purchase_rate: 0,
-        selling_rate: 34,
-        min_stock_level: 5000,
-        description: 'M-35 Grade Heavy Duty',
-        is_active: true,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      }
-    }
-  },
-  {
-    id: 'po-seed-2',
-    company_id: 'c1',
-    order_number: 'PRD-2425-0002',
-    bom_id: 'bom-2',
-    planned_qty: 1500,
-    actual_qty: 1480,
-    planned_date: new Date(Date.now() - 4 * 86400000).toISOString().split('T')[0],
-    status: 'posted',
-    notes: 'Red top-layer pigment mix with 10% Bayferrox red oxide. Curing in water fog shed.',
-    machine_used: 'Hydraulic Vibro-Press #1',
-    mould_used: 'Zig-Zag 60mm Mould (Set #2)',
-    shift: 'Evening Shift (2 PM - 10 PM)',
-    created_by: 'u1',
-    approved_by: 'u1',
-    created_at: new Date(Date.now() - 4 * 86400000).toISOString(),
-    updated_at: new Date(Date.now() - 4 * 86400000).toISOString(),
-    bom: {
-      id: 'bom-2',
-      company_id: 'c1',
-      finished_good_id: 'fg-2',
-      version: 1,
-      is_active: true,
-      notes: 'M-35 Zig-zag red 60mm formula',
-      created_at: new Date().toISOString(),
-      finished_good: {
-        id: 'fg-2',
-        company_id: 'c1',
-        sku: 'ZZ-60-RED',
-        name: 'Zig-Zag Concrete Paver Block 60mm (Red)',
-        type: 'finished_good',
-        category_id: 'cat-1',
-        unit_id: 'u-1',
-        hsn_code: '6810',
-        gst_rate: 18,
-        purchase_rate: 0,
-        selling_rate: 38,
-        min_stock_level: 3000,
-        description: 'Red synthetic pigment top layer',
-        is_active: true,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      }
-    }
-  },
-  {
-    id: 'po-seed-3',
-    company_id: 'c1',
-    order_number: 'PRD-2425-0003',
-    bom_id: 'bom-3',
-    planned_qty: 2500,
-    actual_qty: 2520,
-    planned_date: new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0],
-    status: 'posted',
-    notes: '80mm I-Shape paver block casting for highway heavy vehicle corridor. 1:1.5:2.5 mix ratio.',
-    machine_used: 'Hydraulic Vibro-Press #2',
-    mould_used: 'I-Shape 80mm Heavy Duty Mould (Set #1)',
-    shift: 'Morning Shift (6 AM - 2 PM)',
-    created_by: 'u1',
-    approved_by: 'u1',
-    created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
-    updated_at: new Date(Date.now() - 2 * 86400000).toISOString(),
-    bom: {
-      id: 'bom-3',
-      company_id: 'c1',
-      finished_good_id: 'fg-3',
-      version: 1,
-      is_active: true,
-      notes: 'M-40 I-Shape 80mm formula',
-      created_at: new Date().toISOString(),
-      finished_good: {
-        id: 'fg-3',
-        company_id: 'c1',
-        sku: 'ISH-80-GRY',
-        name: 'I-Shape Paver Block 80mm Heavy Duty (Grey)',
-        type: 'finished_good',
-        category_id: 'cat-1',
-        unit_id: 'u-1',
-        hsn_code: '6810',
-        gst_rate: 18,
-        purchase_rate: 0,
-        selling_rate: 44,
-        min_stock_level: 4000,
-        description: 'M-40 Heavy Vehicle Road Paver',
-        is_active: true,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      }
-    }
-  },
-  {
-    id: 'po-seed-4',
-    company_id: 'c1',
-    order_number: 'PRD-2425-0004',
-    bom_id: 'bom-4',
-    planned_qty: 400,
-    actual_qty: 410,
-    planned_date: new Date(Date.now() - 1 * 86400000).toISOString().split('T')[0],
-    status: 'posted',
-    notes: 'Precast Kerb Stone 300x150x100mm casting in gang moulds on vibration table.',
-    machine_used: 'Vibration Table & Manual Mould Gang',
-    mould_used: 'Kerb Stone 300mm Gang Mould',
-    shift: 'General Shift (9 AM - 6 PM)',
-    created_by: 'u1',
-    approved_by: 'u1',
-    created_at: new Date(Date.now() - 1 * 86400000).toISOString(),
-    updated_at: new Date(Date.now() - 1 * 86400000).toISOString(),
-    bom: {
-      id: 'bom-4',
-      company_id: 'c1',
-      finished_good_id: 'fg-5',
-      version: 1,
-      is_active: true,
-      notes: 'Kerb Stone 300mm standard mix',
-      created_at: new Date().toISOString(),
-      finished_good: {
-        id: 'fg-5',
-        company_id: 'c1',
-        sku: 'KB-300-GRY',
-        name: 'Precast Concrete Kerb Stone 300x150x100mm',
-        type: 'finished_good',
-        category_id: 'cat-2',
-        unit_id: 'u-2',
-        hsn_code: '6810',
-        gst_rate: 18,
-        purchase_rate: 0,
-        selling_rate: 65,
-        min_stock_level: 500,
-        description: 'Roadside Footpath Kerb Stone',
-        is_active: true,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      }
-    }
-  }
-]
 
 export function ProductionReportPage() {
   const { user } = useAuth()
@@ -225,51 +38,40 @@ export function ProductionReportPage() {
   const defaults = getDefaultDates()
   const [fromDate, setFromDate] = useState(defaults.fromDate)
   const [toDate, setToDate] = useState(defaults.toDate)
-  const [activeTab, setActiveTab] = useState<'summary' | 'materials' | 'machines' | 'register'>('summary')
+  const [activeTab, setActiveTab] = useState<'daily' | 'summary' | 'materials' | 'machines' | 'register'>('daily')
   const [productFilter, setProductFilter] = useState('all')
   const [machineFilter, setMachineFilter] = useState('all')
   const [search, setSearch] = useState('')
 
   // 1. Fetch Production Orders from Supabase
-  const { data: dbOrders = [], isLoading } = useQuery({
+  const { data: orders = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['production_report_orders', companyId],
+    enabled: !!companyId,
+    refetchInterval: 30000,
     queryFn: async () => {
-      let query = supabase
-        .from('production_orders')
-        .select(`
-          *,
-          product:items(id,name,sku,unit:units(symbol)),
-          bom:boms(
-            id,
-            version,
-            notes,
-            finished_good:items(id, name, sku, unit:units(symbol))
-          )
-        `)
-        .order('planned_date', { ascending: false })
-
-      if (companyId && companyId !== 'co-1') {
-        query = query.eq('company_id', companyId)
+      const rows: ProductionOrderWithDetails[] = []
+      for (;;) {
+        const {data,error} = await supabase.from('production_orders')
+          .select('*,product:items(id,name,sku),bom:boms(finished_good:items(id,name,sku))')
+          .eq('company_id',companyId).eq('status','posted')
+          .order('output_date',{ascending:false}).order('id').range(rows.length,rows.length+499)
+        if (error) throw error
+        rows.push(...data as ProductionOrderWithDetails[])
+        if (data.length<500) return rows
       }
-      const { data, error } = await query
-      if (error || !data || data.length === 0) return SEED_PRODUCTION_ORDERS
-      return data as ProductionOrderWithDetails[]
     },
-    staleTime: 30000
   })
-
-  const orders = dbOrders.length > 0 ? dbOrders : SEED_PRODUCTION_ORDERS
 
   // 2. Filter Orders
   const filteredOrders = useMemo(() => {
     return orders.filter(o => {
       // Date filter
-      const d = o.planned_date || o.created_at.split('T')[0]
+      const d = o.output_date || o.planned_date
       if (fromDate && d < fromDate) return false
       if (toDate && d > toDate) return false
 
       // Status filter: only completed / posted runs for actual production reporting
-      if (o.status !== 'posted' && o.status !== 'approved') return false
+      if (o.status !== 'posted') return false
 
       // Product filter
       const prodName = (o.product ?? o.bom?.finished_good)?.name || ''
@@ -292,16 +94,14 @@ export function ProductionReportPage() {
     })
   }, [orders, fromDate, toDate, productFilter, machineFilter, search])
 
+  const costs = useMemo(() => productionCosts(filteredOrders),[filteredOrders])
   // 3. Aggregate Metrics
   const metrics = useMemo(() => {
     const totalBatches = filteredOrders.length
     const totalPlannedQty = filteredOrders.reduce((s, o) => s + (Number(o.planned_qty) || 0), 0)
-    const totalActualQty = filteredOrders.reduce((s, o) => s + (Number(o.actual_qty || o.planned_qty) || 0), 0)
-    const yieldEfficiency = totalPlannedQty > 0 ? Math.round((totalActualQty / totalPlannedQty) * 100) : 100
+    const totalActualQty = filteredOrders.reduce((s, o) => s + (Number(o.actual_qty) || 0), 0)
+    const yieldEfficiency = totalPlannedQty > 0 ? Math.round((totalActualQty / totalPlannedQty) * 100) : 0
     const varianceQty = totalActualQty - totalPlannedQty
-
-    // Estimate Material Cost: Average raw material cost per concrete paver unit is ~₹21 - ₹26
-    const estimatedRawMaterialCost = Math.round(totalActualQty * 23.5)
 
     return {
       totalBatches,
@@ -309,7 +109,6 @@ export function ProductionReportPage() {
       totalActualQty,
       yieldEfficiency,
       varianceQty,
-      estimatedRawMaterialCost
     }
   }, [filteredOrders])
 
@@ -322,20 +121,24 @@ export function ProductionReportPage() {
       planned: number
       actual: number
       unit: string
+      cost: number | null
     }>()
 
     filteredOrders.forEach(o => {
       const prod = (o.product ?? o.bom?.finished_good)
       const name = prod?.name || 'Standard Concrete Paver'
-      const sku = prod?.sku || 'ZZ-60'
-      const unit = (prod as any)?.unit?.symbol || 'Sq.Ft'
-      const actual = Number(o.actual_qty || o.planned_qty) || 0
+      const sku = prod?.sku || '—'
+      const unit = 'pcs'
+      const key = prod?.id || name
+      const cost = batchCost(o)
+      const actual = Number(o.actual_qty) || 0
       const planned = Number(o.planned_qty) || 0
 
-      if (!map.has(name)) {
-        map.set(name, { name, sku, batches: 1, planned, actual, unit })
+      if (!map.has(key)) {
+        map.set(key, { name, sku, cost, batches: 1, planned, actual, unit })
       } else {
-        const cur = map.get(name)!
+        const cur = map.get(key)!
+        cur.cost = cost==null || cur.cost==null ? null : Math.round((cur.cost+cost)*100)/100
         cur.batches += 1
         cur.planned += planned
         cur.actual += actual
@@ -345,76 +148,13 @@ export function ProductionReportPage() {
     return Array.from(map.values())
   }, [filteredOrders])
 
-  // 5. Estimated Raw Materials Consumed
-  const rawMaterialSummary = useMemo(() => {
-    // Formula per 1,000 sq.ft of 60mm paver blocks:
-    // Cement: ~75 bags (3.75 MT)
-    // 10mm Stone Chips: ~6.2 MT
-    // Coarse Sand / Stone Dust: ~5.5 MT
-    // Fly Ash: ~1.2 MT
-    // Hardener / Admixture: ~12 Litres
-    const totalUnits = metrics.totalActualQty
-    const ratio = totalUnits / 1000
-
-    return [
-      {
-        material: 'OPC 53 Grade Cement',
-        consumption: Math.round(ratio * 75),
-        unit: 'Bags',
-        rate: 340,
-        cost: Math.round(ratio * 75 * 340),
-        sharePct: 45
-      },
-      {
-        material: '10mm Graded Stone Chips Aggregate',
-        consumption: Math.round(ratio * 6.2 * 10) / 10,
-        unit: 'MT',
-        rate: 850,
-        cost: Math.round(ratio * 6.2 * 850),
-        sharePct: 22
-      },
-      {
-        material: 'Stone Dust / Screened River Sand',
-        consumption: Math.round(ratio * 5.5 * 10) / 10,
-        unit: 'MT',
-        rate: 650,
-        cost: Math.round(ratio * 5.5 * 650),
-        sharePct: 18
-      },
-      {
-        material: 'Class F Dry Fly Ash',
-        consumption: Math.round(ratio * 1.2 * 10) / 10,
-        unit: 'MT',
-        rate: 550,
-        cost: Math.round(ratio * 1.2 * 550),
-        sharePct: 7
-      },
-      {
-        material: 'Polycarboxylate Ether Hardener / Superplasticizer',
-        consumption: Math.round(ratio * 12),
-        unit: 'Litres',
-        rate: 110,
-        cost: Math.round(ratio * 12 * 110),
-        sharePct: 5
-      },
-      {
-        material: 'Synthetic Iron Oxide Pigments (Red/Yellow)',
-        consumption: Math.round(ratio * 15),
-        unit: 'Kgs',
-        rate: 95,
-        cost: Math.round(ratio * 15 * 95),
-        sharePct: 3
-      }
-    ]
-  }, [metrics.totalActualQty])
-
   // 6. Machine & Shift Breakdown
   const machineBreakdown = useMemo(() => {
     const map = new Map<string, { machine: string; batches: number; totalPieces: number }>()
 
     filteredOrders.forEach(o => {
       const machine = o.machine_used || 'Automatic Vibro-Press #1'
-      const actual = Number(o.actual_qty || o.planned_qty) || 0
+      const actual = Number(o.actual_qty) || 0
 
       if (!map.has(machine)) {
         map.set(machine, { machine, batches: 1, totalPieces: actual })
@@ -449,49 +189,20 @@ export function ProductionReportPage() {
 
   // CSV Export
   const handleExportCSV = () => {
-    const headers = [
-      'Order Number',
-      'Batch Date',
-      'Shift',
-      'Machine Used',
-      'Finished Good Name',
-      'SKU',
-      'Planned Qty',
-      'Actual Output Qty',
-      'Variance %',
-      'Status',
-      'Mix Notes'
+    const rows = activeTab === 'daily' ? [
+      ['Production date','Product','SKU','Batches','Good pieces','Material cost (INR)','Cost per piece (INR)'],
+      ...costs.daily.map(d => [d.date,d.product?.name,d.product?.sku,d.batches,d.pieces,d.cost,d.unitCost]),
+    ] : [
+      ['Order number','Batch date','Shift','Machine','Product','SKU','Planned qty','Good pieces','Variance %','Status','Notes','Material cost (INR)','Cost per piece (INR)'],
+      ...filteredOrders.map(o => {
+        const product = o.product ?? o.bom?.finished_good
+        const cost = batchCost(o)
+        const variance = o.planned_qty ? ((Number(o.actual_qty)/o.planned_qty-1)*100).toFixed(1)+'%' : ''
+        return [o.order_number,o.output_date || o.planned_date,o.shift,o.machine_used,product?.name,product?.sku,
+          o.planned_qty,o.actual_qty,variance,o.status,o.notes,cost,cost!=null && o.actual_qty ? cost/o.actual_qty : null]
+      }),
     ]
-
-    const rows = filteredOrders.map(o => {
-      const planned = Number(o.planned_qty) || 0
-      const actual = Number(o.actual_qty || o.planned_qty) || 0
-      const variance = planned > 0 ? (((actual - planned) / planned) * 100).toFixed(1) : '0'
-
-      return [
-        o.order_number,
-        o.planned_date,
-        `"${o.shift || 'General Shift'}"`,
-        `"${o.machine_used || 'Standard Vibro Press'}"`,
-        `"${(o.product ?? o.bom?.finished_good)?.name || 'Concrete Paver'}"`,
-        (o.product ?? o.bom?.finished_good)?.sku || '',
-        planned,
-        actual,
-        `${variance}%`,
-        o.status,
-        `"${(o.notes || '').replace(/"/g, '""')}"`
-      ]
-    })
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `dd_enterprise_production_report_${fromDate}_to_${toDate}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    toast.success('Production register downloaded as CSV')
+    downloadCsv(`dd_enterprise_production_${activeTab === 'daily' ? 'daily' : 'register'}_${fromDate}_to_${toDate}.csv`,rows)
   }
 
   const handlePrint = () => {
@@ -523,7 +234,7 @@ export function ProductionReportPage() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={handleExportCSV}
+            onClick={handleExportCSV} disabled={!filteredOrders.length || isError}
             className="flex items-center gap-2 px-3.5 py-2 bg-surface border border-outline-variant rounded-xl text-sm font-semibold text-on-surface hover:bg-surface-variant transition-colors shadow-xs"
           >
             <Download className="h-4 w-4 text-outline" />
@@ -546,10 +257,10 @@ export function ProductionReportPage() {
         <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant/60 pb-3">
           <span className="text-xs font-semibold text-outline uppercase tracking-wider mr-2">Preset Period:</span>
           {[
-            { id: 'today', label: 'Today', getDates: () => ({ f: toInputDate(new Date()), t: toInputDate(new Date()) }) },
-            { id: 'week', label: 'This Week', getDates: () => ({ f: toInputDate(new Date(Date.now() - 7 * 86400000)), t: toInputDate(new Date()) }) },
-            { id: 'month', label: 'This Month', getDates: () => ({ f: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`, t: toInputDate(new Date()) }) },
-            { id: 'fy', label: `FY ${defaults.startYear}-${(defaults.startYear + 1).toString().slice(2)}`, getDates: () => ({ f: `${defaults.startYear}-04-01`, t: toInputDate(new Date()) }) }
+            { id: 'today', label: 'Today', getDates: () => ({ f: defaults.toDate, t: defaults.toDate }) },
+            { id: 'week', label: 'Last 7 days', getDates: () => ({ f: toInputDate(new Date(Date.parse(defaults.toDate) - 6 * 86400000)), t: defaults.toDate }) },
+            { id: 'month', label: 'This Month', getDates: () => ({ f: defaults.toDate.slice(0,7)+'-01', t: defaults.toDate }) },
+            { id: 'fy', label: `FY ${defaults.startYear}-${(defaults.startYear + 1).toString().slice(2)}`, getDates: () => ({ f: `${defaults.startYear}-04-01`, t: defaults.toDate }) }
           ].map(p => (
             <button
               key={p.id}
@@ -625,6 +336,10 @@ export function ProductionReportPage() {
         </div>
       </div>
 
+      {isError ? <p role="alert">Unable to load production. <button className="doc-action" onClick={() => refetch()}>Retry</button></p>
+        : isLoading ? <p role="status">Loading batches…</p>
+        : !filteredOrders.length ? <p>No posted output for these filters.</p>
+        : costs.missing > 0 && <p className="text-sm text-on-surface-variant">Historical rates are missing for {costs.missing} batches. Incomplete costs are shown as —.</p>}
       {/* Executive KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 print-block">
         <KpiCard
@@ -658,10 +373,10 @@ export function ProductionReportPage() {
           formatValue={true}
         />
         <KpiCard
-          title="Estimated Material Cost"
-          value={metrics.estimatedRawMaterialCost}
-          category="Raw Material COGS"
-          subtitle="Avg: ~₹23.50 / Sq.Ft Raw Cost"
+          title="Material Cost"
+          value={costs.total ?? '—'}
+          category="Batch materials"
+          subtitle="Recorded at purchase rates"
           prefix="₹"
           icon={Layers}
           accentColor="amber"
@@ -672,6 +387,7 @@ export function ProductionReportPage() {
       {/* Tabs Navigation (No Print) */}
       <div className="flex items-center gap-2 border-b border-outline-variant/60 no-print overflow-x-auto pb-1">
         {[
+          { id: 'daily', label: 'Daily Unit Cost', icon: Calendar },
           { id: 'summary', label: 'Product Output Breakdown', icon: Package },
           { id: 'materials', label: 'Raw Materials Consumed', icon: Layers },
           { id: 'machines', label: 'Machine & Mould Utilization', icon: Factory },
@@ -719,8 +435,34 @@ export function ProductionReportPage() {
         </div>
       </div>
 
+      {activeTab === 'daily' && (
+        <section className="bg-surface rounded-xl border border-outline-variant p-4 space-y-3">
+          <h2 className="font-semibold text-sm">Daily material cost per good piece</h2>
+          <p className="text-xs text-on-surface-variant">Total material cost ÷ good pieces for each product across shifts. Labour and overheads are excluded.</p>
+          <div className="register-scroll overflow-x-auto">
+            <table className="sales-register w-full text-sm text-left tabular-nums">
+              <thead className="bg-surface-container text-xs"><tr>
+                <th className="p-3">Production date</th><th className="p-3">Product</th>
+                <th className="p-3 text-right">Batches</th><th className="p-3 text-right">Good pieces</th>
+                <th className="p-3 text-right">Material cost</th><th className="p-3 text-right">Cost / piece</th>
+              </tr></thead>
+              <tbody className="divide-y divide-outline-variant">
+                {costs.daily.map(day => <tr key={day.date+':'+day.product?.id}>
+                  <td data-label="Production date" className="p-3 whitespace-nowrap">{day.date ? formatDate(day.date) : 'Unknown'}</td>
+                  <td data-label="Product" className="p-3">{day.product?.name}<small className="block text-outline">{day.product?.sku}</small></td>
+                  <td data-label="Batches" className="p-3 text-right">{day.batches}</td>
+                  <td data-label="Good pieces" className="p-3 text-right">{formatNumber(day.pieces,0)}</td>
+                  <td data-label="Material cost" className="p-3 text-right">{day.cost==null ? '—' : formatCurrency(day.cost)}</td>
+                  <td data-label="Cost / piece" className="p-3 text-right font-bold text-primary"><span className="select-all-label">Cost / piece · </span>{day.unitCost==null ? '—' : formatCurrency(day.unitCost)}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {/* TAB 1: Product Output Summary */}
-      {(activeTab === 'summary' || false) && (
+      {(activeTab === 'summary') && (
         <div className="space-y-4 print-block">
           <div className="bg-surface rounded-2xl border border-outline-variant p-5 shadow-xs">
             <h2 className="text-sm font-bold uppercase tracking-wider text-outline mb-3">
@@ -736,14 +478,14 @@ export function ProductionReportPage() {
                     <th className="px-4 py-3 text-right">Planned (Units)</th>
                     <th className="px-4 py-3 text-right">Actual Output</th>
                     <th className="px-4 py-3 text-right">Yield Variance</th>
-                    <th className="px-4 py-3 text-right">Est. Material Cost</th>
+                    <th className="px-4 py-3 text-right">Material Cost</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant/60">
                   {productBreakdown.map((item, idx) => {
                     const variance = item.actual - item.planned
                     const variancePct = item.planned > 0 ? ((variance / item.planned) * 100).toFixed(1) : '0'
-                    const cost = Math.round(item.actual * 23.5)
+                    const cost = item.cost
 
                     return (
                       <tr key={idx} className="hover:bg-surface-variant/20 transition-colors">
@@ -768,14 +510,14 @@ export function ProductionReportPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right font-mono font-bold text-amber-800">
-                          ₹{cost.toLocaleString('en-IN')}
+                          {cost==null ? '—' : formatCurrency(cost)}
                         </td>
                       </tr>
                     )
                   })}
                   <tr className="bg-surface-variant/40 font-bold border-t-2 border-outline-variant">
                     <td colSpan={2} className="px-4 py-3 uppercase text-xs">
-                      Grand Production Total:
+                      Grand Production Total
                     </td>
                     <td className="px-4 py-3 text-center font-mono">
                       {metrics.totalBatches}
@@ -790,7 +532,7 @@ export function ProductionReportPage() {
                       {metrics.yieldEfficiency}% Yield
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-sm text-amber-800">
-                      ₹{metrics.estimatedRawMaterialCost.toLocaleString('en-IN')}
+                      {costs.total==null ? '—' : formatCurrency(costs.total)}
                     </td>
                   </tr>
                 </tbody>
@@ -806,9 +548,9 @@ export function ProductionReportPage() {
           <div className="bg-surface rounded-2xl border border-outline-variant p-5 shadow-xs">
             <div className="flex justify-between items-center mb-3">
               <h2 className="text-sm font-bold uppercase tracking-wider text-outline">
-                Theoretical &amp; Actual Raw Material Consumption Register
+                Raw materials consumed
               </h2>
-              <span className="text-xs text-outline">Calculated as per factory standard mix recipes</span>
+              <span className="text-xs text-outline">Grouped by recorded purchase rate</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
@@ -817,19 +559,19 @@ export function ProductionReportPage() {
                     <th className="px-4 py-3">Raw Material / Ingredient</th>
                     <th className="px-4 py-3 text-right">Consumed Quantity</th>
                     <th className="px-4 py-3">UOM</th>
-                    <th className="px-4 py-3 text-right">Standard Rate</th>
-                    <th className="px-4 py-3 text-right">Estimated Cost (INR)</th>
+                    <th className="px-4 py-3 text-right">Purchase Rate</th>
+                    <th className="px-4 py-3 text-right">Amount (INR)</th>
                     <th className="px-4 py-3 text-center">Cost Share</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant/60">
-                  {rawMaterialSummary.map((rm, idx) => (
+                  {costs.materials.map((rm, idx) => (
                     <tr key={idx} className="hover:bg-surface-variant/20 transition-colors">
                       <td className="px-4 py-3 font-semibold text-on-surface">
-                        {rm.material}
+                        {rm.name}
                       </td>
                       <td className="px-4 py-3 text-right font-mono font-bold text-on-surface">
-                        {rm.consumption.toLocaleString('en-IN')}
+                        {rm.qty.toLocaleString('en-IN',{maximumFractionDigits:8})}
                       </td>
                       <td className="px-4 py-3 text-outline font-medium">
                         {rm.unit}
@@ -838,23 +580,23 @@ export function ProductionReportPage() {
                         ₹{rm.rate}/{rm.unit}
                       </td>
                       <td className="px-4 py-3 text-right font-mono font-bold text-on-surface">
-                        ₹{rm.cost.toLocaleString('en-IN')}
+                        {formatCurrency(rm.amount)}
                       </td>
                       <td className="px-4 py-3 text-center">
                         <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary">
-                          {rm.sharePct}%
+                          {costs.total ? (100*rm.amount/costs.total).toFixed(1)+'%' : '—'}
                         </span>
                       </td>
                     </tr>
                   ))}
                   <tr className="bg-surface-variant/40 font-bold border-t-2 border-outline-variant">
                     <td colSpan={4} className="px-4 py-3 uppercase text-xs">
-                      Total Raw Material Batch Outlay:
+                      Total Material Cost
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-sm text-amber-800">
-                      ₹{rawMaterialSummary.reduce((s, r) => s + r.cost, 0).toLocaleString('en-IN')}
+                      {costs.total==null ? '—' : formatCurrency(costs.total)}
                     </td>
-                    <td className="px-4 py-3 text-center font-mono">100%</td>
+                    <td className="px-4 py-3 text-center font-mono">{costs.total ? '100%' : '—'}</td>
                   </tr>
                 </tbody>
               </table>
@@ -933,7 +675,7 @@ export function ProductionReportPage() {
                 </thead>
                 <tbody className="divide-y divide-outline-variant/60">
                   {filteredOrders.map(order => {
-                    const actual = Number(order.actual_qty || order.planned_qty) || 0
+                    const actual = Number(order.actual_qty) || 0
                     const planned = Number(order.planned_qty) || 0
 
                     return (
@@ -944,7 +686,7 @@ export function ProductionReportPage() {
                           </span>
                           <span className="text-[11px] text-outline flex items-center gap-1 mt-0.5">
                             <Calendar className="h-3 w-3" />
-                            {formatDate(order.planned_date)}
+                            {formatDate(order.output_date || order.planned_date)}
                           </span>
                         </td>
 
